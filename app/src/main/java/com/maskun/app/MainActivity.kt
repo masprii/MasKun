@@ -50,6 +50,7 @@ private fun MasKunApp() {
     val context = LocalContext.current
     val accountStore = remember(context) { AccountStore(context) }
     val browserProfileStore = remember(context) { BrowserProfileStore(context) }
+    var accounts by remember { mutableStateOf(accountStore.load()) }
     var page by remember { mutableStateOf(Page.HOME) }
     var mode by remember { mutableStateOf("Lokal") }
     var showVpsForm by remember { mutableStateOf(false) }
@@ -92,8 +93,18 @@ private fun MasKunApp() {
                         onSave = { mode = "VPS"; showVpsForm = false }
                     )
                 } else when (page) {
-                    Page.HOME -> HomeScreen(mode, onMode = { mode = it }, onVps = { showVpsForm = true })
-                    Page.ACCOUNTS -> AccountsScreen(accountStore, onOpenBrowser = { account ->
+                    Page.HOME -> HomeScreen(
+                        mode = mode,
+                        accounts = accounts,
+                        onMode = { mode = it },
+                        onVps = { showVpsForm = true },
+                        onOpenAccount = { account ->
+                            val opened = browserProfileStore.open(context, account)
+                            if (!opened) android.widget.Toast.makeText(context, "Maksimal 8 profil browser terpisah. Hapus profil akun yang tidak digunakan.", android.widget.Toast.LENGTH_LONG).show()
+                        },
+                        onGoToAccounts = { page = Page.ACCOUNTS }
+                    )
+                    Page.ACCOUNTS -> AccountsScreen(accountStore, accounts = accounts, onAccountsChange = { accounts = it }, onOpenBrowser = { account ->
                         val opened = browserProfileStore.open(context, account)
                         if (!opened) android.widget.Toast.makeText(context, "Maksimal 8 profil browser terpisah. Hapus profil akun yang tidak digunakan.", android.widget.Toast.LENGTH_LONG).show()
                     }, onDeleteAccount = { accountId -> browserProfileStore.release(accountId) })
@@ -116,7 +127,14 @@ private fun Header(title: String, subtitle: String) {
 }
 
 @Composable
-private fun HomeScreen(mode: String, onMode: (String) -> Unit, onVps: () -> Unit) {
+private fun HomeScreen(
+    mode: String,
+    accounts: List<AiAccount>,
+    onMode: (String) -> Unit,
+    onVps: () -> Unit,
+    onOpenAccount: (AiAccount) -> Unit,
+    onGoToAccounts: () -> Unit
+) {
     LazyColumn(Modifier.fillMaxSize()) {
         item { Header("MasKun", "AI Multi-Account Workspace") }
         item {
@@ -135,18 +153,64 @@ private fun HomeScreen(mode: String, onMode: (String) -> Unit, onVps: () -> Unit
                 Text("Ringkasan", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatCard("Akun AI", "0", Modifier.weight(1f))
-                    StatCard("Grup", "0", Modifier.weight(1f))
-                    StatCard("Tugas", "0", Modifier.weight(1f))
+                    StatCard("Akun AI", accounts.size.toString(), Modifier.weight(1f))
+                    StatCard("Muse", accounts.count { it.provider == "Muse" }.toString(), Modifier.weight(1f))
+                    StatCard("Claude", accounts.count { it.provider == "Claude" }.toString(), Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(22.dp))
-                Text("Akun AI", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(10.dp))
-                ProviderCard("Muse", "Belum ada akun terhubung", Icons.Default.AutoAwesome)
-                ProviderCard("Claude", "Belum ada akun terhubung", Icons.Default.Psychology)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Akun AI Saya", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onGoToAccounts) { Text("Kelola akun", color = Purple) }
+                }
+                Spacer(Modifier.height(4.dp))
+                if (accounts.isEmpty()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { onGoToAccounts() },
+                        colors = CardDefaults.cardColors(containerColor = Surface),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AddCircleOutline, null, tint = Purple, modifier = Modifier.size(30.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Belum ada akun AI", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("Ketuk di sini untuk menambahkan akun pertama.", color = Muted, fontSize = 12.sp)
+                            }
+                            Icon(Icons.Default.ChevronRight, null, tint = Muted)
+                        }
+                    }
+                } else {
+                    accounts.forEach { account ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp)
+                                .clickable { onOpenAccount(account) },
+                            colors = CardDefaults.cardColors(containerColor = Surface),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    if (account.provider == "Muse") Icons.Default.AutoAwesome else Icons.Default.Psychology,
+                                    null, tint = Purple, modifier = Modifier.size(28.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(account.label, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${account.provider} • ${if (account.enabled) "Aktif" else "Dinonaktifkan"}",
+                                        color = if (account.enabled) Muted else Color(0xFFFFB36B),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                Text("Buka", color = Purple, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.Default.ChevronRight, null, tint = Muted)
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(20.dp))
                 Text("Catatan", color = Muted, fontSize = 12.sp)
-                Text("Ini adalah fondasi antarmuka. Login browser per akun sedang disiapkan. Sesi browser tiap akun disimpan dalam profil terpisah.", color = Muted, fontSize = 12.sp)
+                Text("Ketuk salah satu akun untuk membuka browser dengan profil terpisah milik akun tersebut.", color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(24.dp))
             }
         }
