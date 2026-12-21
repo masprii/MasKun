@@ -34,5 +34,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.datastore:datastore-preferences:1.2.0")
+    implementation("androidx.webkit:webkit:1.18.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
