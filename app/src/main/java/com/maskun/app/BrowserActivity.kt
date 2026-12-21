@@ -90,12 +90,11 @@ class BrowserActivity : Activity() {
         ))
         setContentView(root)
 
-        if (reset) clearProfileData()
         val url = when (provider.lowercase()) {
             "muse" -> "https://www.meta.ai/"
             else -> "https://claude.ai/"
         }
-        webView.loadUrl(url)
+        if (reset) clearProfileData { webView.loadUrl(url) } else webView.loadUrl(url)
     }
 
     private fun button(text: String, action: () -> Unit) = Button(this).apply {
@@ -107,12 +106,15 @@ class BrowserActivity : Activity() {
         isAllCaps = false
     }
 
-    private fun clearProfileData() {
-        CookieManager.getInstance().removeAllCookies(null)
-        CookieManager.getInstance().flush()
-        WebStorage.getInstance().deleteAllData()
-        WebViewDatabase.getInstance(this).clearFormData()
-        WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword()
+    private fun clearProfileData(onCleared: () -> Unit) {
+        CookieManager.getInstance().removeAllCookies {
+            CookieManager.getInstance().flush()
+            WebStorage.getInstance().deleteAllData()
+            WebViewDatabase.getInstance(this).clearFormData()
+            WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword()
+            webView.clearCache(true)
+            onCleared()
+        }
     }
 
     override fun onBackPressed() {
