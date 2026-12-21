@@ -19,7 +19,7 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
 
-class BrowserActivity : Activity() {
+open class BrowserActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var progress: ProgressBar
     private lateinit var titleView: TextView
@@ -137,3 +137,12 @@ class BrowserActivity : Activity() {
         const val EXTRA_RESET_PROFILE = "reset_profile"
     }
 }
+
+class BrowserProfile1Activity : BrowserActivity()
+class BrowserProfile2Activity : BrowserActivity()
+class BrowserProfile3Activity : BrowserActivity()
+class BrowserProfile4Activity : BrowserActivity()
+class BrowserProfile5Activity : BrowserActivity()
+class BrowserProfile6Activity : BrowserActivity()
+class BrowserProfile7Activity : BrowserActivity()
+class BrowserProfile8Activity : BrowserActivity()
