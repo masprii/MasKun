@@ -16,9 +16,7 @@ class BrowserProfileStore(context: Context) {
         val existing = profiles.optInt(accountId, 0)
         if (existing in 1..MAX_PROFILES) return BrowserProfile(existing, false)
 
-        val occupied = (1..MAX_PROFILES).filter { slot ->
-            (0 until profiles.length()).any { index -> profiles.optInt(profiles.names()?.optString(index), 0) == slot }
-        }.toSet()
+        val occupied = profiles.keys().asSequence().map { key -> profiles.optInt(key, 0) }.toSet()
         val slot = (1..MAX_PROFILES).firstOrNull { it !in occupied } ?: return null
         val dirty = prefs.getStringSet(KEY_DIRTY, emptySet()).orEmpty().toMutableSet()
         val reset = slot.toString() in dirty
