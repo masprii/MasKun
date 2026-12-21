@@ -37,7 +37,7 @@ open class BrowserActivity : Activity() {
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(10, 8, 10, 8)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
             setBackgroundColor(Color.rgb(27, 27, 42))
         }
         val back = button("‹") { if (::webView.isInitialized && webView.canGoBack()) webView.goBack() }
@@ -48,11 +48,11 @@ open class BrowserActivity : Activity() {
             textSize = 14f
             maxLines = 1
         }
-        toolbar.addView(back, LinearLayout.LayoutParams(44, 48))
-        toolbar.addView(titleView, LinearLayout.LayoutParams(0, 48, 1f))
-        toolbar.addView(refresh, LinearLayout.LayoutParams(44, 48))
+        toolbar.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
+        toolbar.addView(titleView, LinearLayout.LayoutParams(0, dp(48), 1f))
+        toolbar.addView(refresh, LinearLayout.LayoutParams(dp(48), dp(48)))
         val close = button("✕") { finish() }
-        toolbar.addView(close, LinearLayout.LayoutParams(44, 48))
+        toolbar.addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
         root.addView(toolbar)
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -99,9 +99,9 @@ open class BrowserActivity : Activity() {
             setOnClickListener { finish() }
         }
         root.addView(returnToApp, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 52
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
         ).apply {
-            setMargins(12, 8, 12, 12)
+            setMargins(dp(12), dp(8), dp(12), dp(12))
         })
 
         setContentView(root)
@@ -112,6 +112,8 @@ open class BrowserActivity : Activity() {
         }
         if (reset) clearProfileData { webView.loadUrl(url) } else webView.loadUrl(url)
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun button(text: String, action: () -> Unit) = Button(this).apply {
         this.text = text
