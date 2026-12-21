@@ -46,6 +46,12 @@ class BrowserProfileStore(context: Context) {
             putExtra(BrowserActivity.EXTRA_ACCOUNT_LABEL, account.label)
             putExtra(BrowserActivity.EXTRA_PROVIDER, account.provider)
             putExtra(BrowserActivity.EXTRA_RESET_PROFILE, profile.resetBeforeUse)
+            putExtra(BrowserActivity.EXTRA_PROXY_ENABLED, account.proxyEnabled)
+            putExtra(BrowserActivity.EXTRA_PROXY_TYPE, account.proxyType)
+            putExtra(BrowserActivity.EXTRA_PROXY_HOST, account.proxyHost)
+            putExtra(BrowserActivity.EXTRA_PROXY_PORT, account.proxyPort)
+            putExtra(BrowserActivity.EXTRA_PROXY_USERNAME, account.proxyUsername)
+            putExtra(BrowserActivity.EXTRA_PROXY_PASSWORD, account.proxyPassword)
         }
         context.startActivity(intent)
         return true
