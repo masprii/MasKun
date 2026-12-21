@@ -47,7 +47,8 @@ private enum class Page(val label: String, val icon: ImageVector) {
 
 @Composable
 private fun MasKunApp() {
-    val accountStore = remember { AccountStore(LocalContext.current) }
+    val context = LocalContext.current
+    val accountStore = remember(context) { AccountStore(context) }
     var page by remember { mutableStateOf(Page.HOME) }
     var mode by remember { mutableStateOf("Lokal") }
     var showVpsForm by remember { mutableStateOf(false) }
