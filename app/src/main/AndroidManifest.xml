@@ -1,10 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <application
+        android:name=".MasKunApplication"
         android:allowBackup="false"
         android:label="MasKun"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity
+            android:name=".BrowserActivity"
+            android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -13,5 +17,45 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity-alias
+            android:name=".BrowserProfile1"
+            android:targetActivity=".BrowserActivity"
+            android:process=":browser_profile_1"
+            android:exported="false" />
+        <activity-alias
+            android:name=".BrowserProfile2"
+            android:targetActivity=".BrowserActivity"
+            android:process=":browser_profile_2"
+            android:exported="false" />
+        <activity-alias
+            android:name=".BrowserProfile3"
+            android:targetActivity=".BrowserActivity"
+            android:process=":browser_profile_3"
+            android:exported="false" />
+        <activity-alias
+            android:name=".BrowserProfile4"
+            android:targetActivity=".BrowserActivity"
+            android:process=":browser_profile_4"
+            android:exported="false" />
+        <activity-alias
+            android:name=".BrowserProfile5"
+            android:targetActivity=".BrowserActivity"
+            android:process=":browser_profile_5"
+            android:exported="false" />
+        <activity-alias
+            android:name=".BrowserProfile6"
+            android:targetActivity=".BrowserActivity"
+            android:process=":browser_profile_6"
+            android:exported="false" />
+        <activity-alias
+            android:name=".BrowserProfile7"
+            android:targetActivity=".BrowserActivity"
+            android:process=":browser_profile_7"
+            android:exported="false" />
+        <activity-alias
+            android:name=".BrowserProfile8"
+            android:targetActivity=".BrowserActivity"
+            android:process=":browser_profile_8"
+            android:exported="false" />
     </application>
 </manifest>
