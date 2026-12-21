@@ -28,7 +28,7 @@ class AccountStore(context: Context) {
         return (0 until array.length()).mapNotNull { i -> runCatching {
             val o = array.getJSONObject(i)
             val legacy = o.optString("proxy", "")
-            val match = Regex("^(?:(http|https|socks5?)://)?([^:/]+|\\\\[[^]]+]):(\\\\d+)$", RegexOption.IGNORE_CASE).matchEntire(legacy)
+            val match = Regex("^(?:(http|https|socks5?)://)?([^:/]+|\\[[^]]+]):(\\d+)$", RegexOption.IGNORE_CASE).matchEntire(legacy)
             val auth = runCatching { JSONObject(decrypt(o.optString("proxy_auth", ""))) }.getOrDefault(JSONObject())
             AiAccount(o.getString("id"), o.getString("provider"), o.getString("label"),
                 decrypt(o.optString("key", "")), legacy, o.optBoolean("enabled", true),
