@@ -277,11 +277,12 @@ private fun PlaceholderScreen(title: String, description: String, icon: ImageVec
 
 @Composable
 private fun ProfileScreen(mode: String, onMode: (String) -> Unit, onVps: () -> Unit) {
+    val context = LocalContext.current
     val proxySupported = remember {
         runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) }.getOrDefault(false)
     }
     val webViewVersion = remember {
-        runCatching { WebViewCompat.getCurrentWebViewPackage()?.versionName ?: "Tidak terdeteksi" }
+        runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.versionName ?: "Tidak terdeteksi" }
             .getOrDefault("Tidak dapat dibaca")
     }
 
