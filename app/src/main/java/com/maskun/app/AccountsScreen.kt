@@ -19,8 +19,13 @@ import androidx.compose.ui.unit.sp
 import java.util.UUID
 
 @Composable
-fun AccountsScreen(store: AccountStore, onOpenBrowser: (AiAccount) -> Unit, onDeleteAccount: (String) -> Unit) {
-    var accounts by remember { mutableStateOf(store.load()) }
+fun AccountsScreen(
+    store: AccountStore,
+    accounts: List<AiAccount>,
+    onAccountsChange: (List<AiAccount>) -> Unit,
+    onOpenBrowser: (AiAccount) -> Unit,
+    onDeleteAccount: (String) -> Unit
+) {
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<AiAccount?>(null) }
     var provider by remember { mutableStateOf("Claude") }
@@ -30,7 +35,7 @@ fun AccountsScreen(store: AccountStore, onOpenBrowser: (AiAccount) -> Unit, onDe
     var error by remember { mutableStateOf("") }
 
     fun persist(next: List<AiAccount>) {
-        accounts = next
+        onAccountsChange(next)
         store.save(next)
     }
 
