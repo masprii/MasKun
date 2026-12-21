@@ -88,6 +88,22 @@ open class BrowserActivity : Activity() {
         root.addView(webView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+
+        // Tombol yang jelas untuk menutup browser dan kembali ke aplikasi MasKun.
+        val returnToApp = Button(this).apply {
+            text = "Kembali ke MasKun"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(112, 82, 210))
+            isAllCaps = false
+            setOnClickListener { finish() }
+        }
+        root.addView(returnToApp, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 52
+        ).apply {
+            setMargins(12, 8, 12, 12)
+        })
+
         setContentView(root)
 
         val url = when (provider.lowercase()) {
