@@ -1,0 +1,256 @@
+package com.maskun.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val Bg = Color(0xFF10101A)
+private val Surface = Color(0xFF1B1B2A)
+private val Purple = Color(0xFF9B7BFF)
+private val Muted = Color(0xFFAAA8BD)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MasKunApp() }
+    }
+}
+
+private enum class Page(val label: String, val icon: ImageVector) {
+    HOME("Beranda", Icons.Default.Home),
+    ACCOUNTS("Akun", Icons.Default.Person),
+    GROUPS("Grup", Icons.Default.Groups),
+    STORE("Toko", Icons.Default.Store),
+    SKILLS("Skill", Icons.Default.AutoAwesome),
+    PROFILE("Saya", Icons.Default.Settings)
+}
+
+@Composable
+private fun MasKunApp() {
+    var page by remember { mutableStateOf(Page.HOME) }
+    var mode by remember { mutableStateOf("Lokal") }
+    var showVpsForm by remember { mutableStateOf(false) }
+    var vpsName by remember { mutableStateOf("") }
+    var vpsHost by remember { mutableStateOf("") }
+    var backendUrl by remember { mutableStateOf("") }
+    var backendPort by remember { mutableStateOf("8000") }
+    var apiToken by remember { mutableStateOf("") }
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        background = Bg, surface = Surface, primary = Purple,
+        onBackground = Color.White, onSurface = Color.White
+    )) {
+        Scaffold(containerColor = Bg, bottomBar = {
+            NavigationBar(containerColor = Surface, contentColor = Muted) {
+                Page.entries.forEach { item ->
+                    NavigationBarItem(
+                        selected = page == item,
+                        onClick = { page = item },
+                        icon = { Icon(item.icon, contentDescription = item.label) },
+                        label = { Text(item.label, fontSize = 10.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Purple, selectedTextColor = Purple,
+                            indicatorColor = Purple.copy(alpha = .15f),
+                            unselectedIconColor = Muted, unselectedTextColor = Muted
+                        )
+                    )
+                }
+            }
+        }) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                if (showVpsForm) {
+                    VpsForm(
+                        name = vpsName, onName = { vpsName = it },
+                        host = vpsHost, onHost = { vpsHost = it },
+                        url = backendUrl, onUrl = { backendUrl = it },
+                        port = backendPort, onPort = { backendPort = it },
+                        token = apiToken, onToken = { apiToken = it },
+                        onBack = { showVpsForm = false },
+                        onSave = { mode = "VPS"; showVpsForm = false }
+                    )
+                } else when (page) {
+                    Page.HOME -> HomeScreen(mode, onMode = { mode = it }, onVps = { showVpsForm = true })
+                    Page.ACCOUNTS -> PlaceholderScreen("Akun AI", "Kelola akun Muse dan Claude secara terpisah.", Icons.Default.PersonAdd)
+                    Page.GROUPS -> PlaceholderScreen("Grup Kerja", "Buat grup diskusi dan distribusikan tugas ke akun AI.", Icons.Default.Groups)
+                    Page.STORE -> PlaceholderScreen("Toko", "Ruang untuk integrasi dan konektor yang akan datang.", Icons.Default.Store)
+                    Page.SKILLS -> PlaceholderScreen("Skill", "Kelola instruksi dan kemampuan kerja AI.", Icons.Default.AutoAwesome)
+                    Page.PROFILE -> ProfileScreen(mode, onMode = { mode = it }, onVps = { showVpsForm = true })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(title: String, subtitle: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp)) {
+        Text(title, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(subtitle, color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun HomeScreen(mode: String, onMode: (String) -> Unit, onVps: () -> Unit) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        item { Header("MasKun", "AI Multi-Account Workspace") }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Text("Mode Operasi", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ModeCard("Tanpa VPS", "Proses lokal di perangkat", mode == "Lokal", Modifier.weight(1f)) { onMode("Lokal") }
+                    ModeCard("Dengan VPS", "Terhubung ke server", mode == "VPS", Modifier.weight(1f)) { onMode("VPS") }
+                }
+                if (mode == "VPS") {
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = onVps) { Text("Atur koneksi VPS", color = Purple) }
+                }
+                Spacer(Modifier.height(22.dp))
+                Text("Ringkasan", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatCard("Akun AI", "0", Modifier.weight(1f))
+                    StatCard("Grup", "0", Modifier.weight(1f))
+                    StatCard("Tugas", "0", Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(22.dp))
+                Text("Akun AI", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(10.dp))
+                ProviderCard("Muse", "Belum ada akun terhubung", Icons.Default.AutoAwesome)
+                ProviderCard("Claude", "Belum ada akun terhubung", Icons.Default.Psychology)
+                Spacer(Modifier.height(20.dp))
+                Text("Catatan", color = Muted, fontSize = 12.sp)
+                Text("Ini adalah fondasi antarmuka. Integrasi akun dan eksekusi tugas akan ditambahkan bertahap melalui API resmi.", color = Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeCard(title: String, desc: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(modifier.clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = if (selected) Purple.copy(alpha = .18f) else Surface), shape = RoundedCornerShape(18.dp), border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, Purple) else null) {
+        Column(Modifier.padding(14.dp)) {
+            Icon(if (title == "Tanpa VPS") Icons.Default.PhoneAndroid else Icons.Default.Cloud, null, tint = Purple)
+            Spacer(Modifier.height(8.dp))
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+            Text(desc, color = Muted, fontSize = 11.sp)
+            Text(if (selected) "Aktif" else "Pilih mode", color = Purple, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun StatCard(title: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Surface), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text(value, color = Purple, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun ProviderCard(name: String, status: String, icon: ImageVector) {
+    Card(Modifier.fillMaxWidth().padding(bottom = 9.dp), colors = CardDefaults.cardColors(containerColor = Surface), shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = Purple, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(status, color = Muted, fontSize = 11.sp)
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = Muted)
+        }
+    }
+}
+
+@Composable
+private fun PlaceholderScreen(title: String, description: String, icon: ImageVector) {
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
+        Header(title, "MasKun Workspace")
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Surface), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(icon, null, tint = Purple, modifier = Modifier.size(42.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(description, color = Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(14.dp))
+                Text("Akan dibangun pada tahap berikutnya", color = Purple, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileScreen(mode: String, onMode: (String) -> Unit, onVps: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Header("Saya", "Pengaturan aplikasi MasKun")
+        Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = Surface), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Mode aktif: $mode", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = { onMode("Lokal") }, modifier = Modifier.fillMaxWidth()) { Text("Gunakan mode lokal") }
+                OutlinedButton(onClick = onVps, modifier = Modifier.fillMaxWidth()) { Text("Pengaturan VPS") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VpsForm(name: String, onName: (String) -> Unit, host: String, onHost: (String) -> Unit,
+                    url: String, onUrl: (String) -> Unit, port: String, onPort: (String) -> Unit,
+                    token: String, onToken: (String) -> Unit, onBack: () -> Unit, onSave: () -> Unit) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+                Text("Konfigurasi VPS", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("Detail Server", color = Purple, fontWeight = FontWeight.SemiBold)
+            FormField("Nama server", name, onName)
+            FormField("IP address / Hostname", host, onHost)
+            FormField("Backend URL (HTTPS)", url, onUrl)
+            FormField("Backend port", port, onPort, KeyboardType.Number)
+            FormField("API access token", token, onToken, secret = true)
+            Spacer(Modifier.height(12.dp))
+            Text("Untuk keamanan, gunakan HTTPS dan token khusus aplikasi. Kredensial SSH tidak diperlukan untuk koneksi aplikasi tahap awal.", color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(18.dp))
+            Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Purple), enabled = name.isNotBlank() && (url.isNotBlank() || host.isNotBlank())) {
+                Text("Simpan konfigurasi")
+            }
+            Spacer(Modifier.height(30.dp))
+        }
+    }
+}
+
+@Composable
+private fun FormField(label: String, value: String, onValue: (String) -> Unit, keyboard: KeyboardType = KeyboardType.Text, secret: Boolean = false) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text(label, color = Muted, fontSize = 12.sp)
+        OutlinedTextField(value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth(), singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+            visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Purple, unfocusedBorderColor = Color(0xFF45445A), focusedTextColor = Color.White, unfocusedTextColor = Color.White))
+    }
+}
