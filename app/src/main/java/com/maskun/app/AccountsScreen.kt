@@ -1,0 +1,132 @@
+package com.maskun.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.UUID
+
+@Composable
+fun AccountsScreen(store: AccountStore) {
+    var accounts by remember { mutableStateOf(store.load()) }
+    var showEditor by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<AiAccount?>(null) }
+    var provider by remember { mutableStateOf("Claude") }
+    var label by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf("") }
+    var proxy by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+
+    fun persist(next: List<AiAccount>) {
+        accounts = next
+        store.save(next)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Akun AI", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Kelola akun Muse dan Claude", color = Color(0xFFAAA8BD), fontSize = 13.sp)
+            }
+            Button(onClick = {
+                editing = null; provider = "Claude"; label = ""; key = ""; proxy = ""; error = ""
+                showEditor = true
+            }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah") }
+        }
+        if (accounts.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.AccountCircle, null, tint = Color(0xFF9B7BFF), modifier = Modifier.size(52.dp))
+                Spacer(Modifier.height(12.dp))
+                Text("Belum ada akun", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Tambahkan API key resmi Muse atau Claude untuk mulai menyiapkan koneksi.",
+                    color = Color(0xFFAAA8BD), fontSize = 12.sp)
+            }
+        } else {
+            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(accounts, key = { it.id }) { account ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1B1B2A)),
+                        shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (account.provider == "Muse") Icons.Default.AutoAwesome else Icons.Default.Psychology,
+                                    null, tint = Color(0xFF9B7BFF), modifier = Modifier.size(28.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(account.label, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("${account.provider} • ${if (account.apiKey.isBlank()) "API key belum diisi" else "API key tersimpan"}",
+                                        color = Color(0xFFAAA8BD), fontSize = 11.sp)
+                                }
+                                Switch(checked = account.enabled, onCheckedChange = { enabled ->
+                                    persist(accounts.map { if (it.id == account.id) it.copy(enabled = enabled) else it })
+                                })
+                            }
+                            if (account.proxy.isNotBlank()) Text("Proxy: ${account.proxy}",
+                                color = Color(0xFFAAA8BD), fontSize = 11.sp)
+                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = {
+                                    editing = account; provider = account.provider; label = account.label
+                                    key = account.apiKey; proxy = account.proxy; error = ""; showEditor = true
+                                }) { Text("Edit") }
+                                TextButton(onClick = { persist(accounts.filterNot { it.id == account.id }) }) {
+                                    Text("Hapus", color = Color(0xFFFF8A8A))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEditor) {
+        AlertDialog(
+            onDismissRequest = { showEditor = false },
+            title = { Text(if (editing == null) "Tambah akun" else "Edit akun") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Penyedia layanan")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = provider == "Muse", onClick = { provider = "Muse" }, label = { Text("Muse") })
+                        FilterChip(selected = provider == "Claude", onClick = { provider = "Claude" }, label = { Text("Claude") })
+                    }
+                    OutlinedTextField(label, { label = it }, label = { Text("Nama akun") }, singleLine = true)
+                    OutlinedTextField(key, { key = it }, label = { Text("API key (opsional)") },
+                        singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(proxy, { proxy = it }, label = { Text("Proxy (opsional)") }, singleLine = true,
+                        placeholder = { Text("http://host:port") })
+                    if (error.isNotBlank()) Text(error, color = Color.Red, fontSize = 12.sp)
+                    Text("API key disimpan terenkripsi di perangkat. Proxy dicatat per akun; pengaktifan proxy membutuhkan konektor jaringan pada tahap integrasi.",
+                        color = Color(0xFFAAA8BD), fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (label.isBlank()) { error = "Nama akun wajib diisi." }
+                    else {
+                        val old = editing
+                        val item = AiAccount(old?.id ?: UUID.randomUUID().toString(), provider,
+                            label.trim(), key.trim(), proxy.trim(), old?.enabled ?: true)
+                        persist(if (old == null) accounts + item else accounts.map { if (it.id == old.id) item else it })
+                        showEditor = false
+                    }
+                }) { Text("Simpan") }
+            },
+            dismissButton = { TextButton(onClick = { showEditor = false }) { Text("Batal") }
+            }
+        )
+    }
+}
