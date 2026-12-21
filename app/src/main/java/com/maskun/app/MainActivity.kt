@@ -49,6 +49,7 @@ private enum class Page(val label: String, val icon: ImageVector) {
 private fun MasKunApp() {
     val context = LocalContext.current
     val accountStore = remember(context) { AccountStore(context) }
+    val browserProfileStore = remember(context) { BrowserProfileStore(context) }
     var page by remember { mutableStateOf(Page.HOME) }
     var mode by remember { mutableStateOf("Lokal") }
     var showVpsForm by remember { mutableStateOf(false) }
@@ -92,7 +93,10 @@ private fun MasKunApp() {
                     )
                 } else when (page) {
                     Page.HOME -> HomeScreen(mode, onMode = { mode = it }, onVps = { showVpsForm = true })
-                    Page.ACCOUNTS -> AccountsScreen(accountStore)
+                    Page.ACCOUNTS -> AccountsScreen(accountStore, onOpenBrowser = { account ->
+                        val opened = browserProfileStore.open(context, account)
+                        if (!opened) android.widget.Toast.makeText(context, "Maksimal 8 profil browser terpisah. Hapus profil akun yang tidak digunakan.", android.widget.Toast.LENGTH_LONG).show()
+                    }, onDeleteAccount = { accountId -> browserProfileStore.release(accountId) })
                     Page.GROUPS -> PlaceholderScreen("Grup Kerja", "Buat grup diskusi dan distribusikan tugas ke akun AI.", Icons.Default.Groups)
                     Page.STORE -> PlaceholderScreen("Toko", "Ruang untuk integrasi dan konektor yang akan datang.", Icons.Default.Store)
                     Page.SKILLS -> PlaceholderScreen("Skill", "Kelola instruksi dan kemampuan kerja AI.", Icons.Default.AutoAwesome)
@@ -142,7 +146,7 @@ private fun HomeScreen(mode: String, onMode: (String) -> Unit, onVps: () -> Unit
                 ProviderCard("Claude", "Belum ada akun terhubung", Icons.Default.Psychology)
                 Spacer(Modifier.height(20.dp))
                 Text("Catatan", color = Muted, fontSize = 12.sp)
-                Text("Ini adalah fondasi antarmuka. Integrasi akun dan eksekusi tugas akan ditambahkan bertahap melalui API resmi.", color = Muted, fontSize = 12.sp)
+                Text("Ini adalah fondasi antarmuka. Login browser per akun sedang disiapkan. Sesi browser tiap akun disimpan dalam profil terpisah.", color = Muted, fontSize = 12.sp)
                 Spacer(Modifier.height(24.dp))
             }
         }
