@@ -39,7 +39,7 @@ class BrowserProfileStore(context: Context) {
 
     fun open(context: Context, account: AiAccount): Boolean {
         val profile = profileFor(account.id) ?: return false
-        val alias = "com.maskun.app.BrowserProfile${profile.slot}"
+        val alias = "com.maskun.app.BrowserProfile${profile.slot}Activity"
         val intent = Intent().apply {
             component = ComponentName(context.packageName, alias)
             putExtra(BrowserActivity.EXTRA_ACCOUNT_ID, account.id)
