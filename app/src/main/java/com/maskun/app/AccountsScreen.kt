@@ -103,10 +103,10 @@ fun AccountsScreen(store: AccountStore) {
                         FilterChip(selected = provider == "Muse", onClick = { provider = "Muse" }, label = { Text("Muse") })
                         FilterChip(selected = provider == "Claude", onClick = { provider = "Claude" }, label = { Text("Claude") })
                     }
-                    OutlinedTextField(label, { label = it }, label = { Text("Nama akun") }, singleLine = true)
-                    OutlinedTextField(key, { key = it }, label = { Text("API key (opsional)") },
+                    OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Nama akun") }, singleLine = true)
+                    OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("API key (opsional)") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation())
-                    OutlinedTextField(proxy, { proxy = it }, label = { Text("Proxy (opsional)") }, singleLine = true,
+                    OutlinedTextField(value = proxy, onValueChange = { proxy = it }, label = { Text("Proxy (opsional)") }, singleLine = true,
                         placeholder = { Text("http://host:port") })
                     if (error.isNotBlank()) Text(error, color = Color.Red, fontSize = 12.sp)
                     Text("API key disimpan terenkripsi di perangkat. Proxy dicatat per akun; pengaktifan proxy membutuhkan konektor jaringan pada tahap integrasi.",
