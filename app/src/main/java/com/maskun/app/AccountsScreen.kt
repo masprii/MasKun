@@ -31,7 +31,12 @@ fun AccountsScreen(
     var provider by remember { mutableStateOf("Claude") }
     var label by remember { mutableStateOf("") }
     var key by remember { mutableStateOf("") }
-    var proxy by remember { mutableStateOf("") }
+    var proxyEnabled by remember { mutableStateOf(false) }
+    var proxyType by remember { mutableStateOf("HTTP") }
+    var proxyHost by remember { mutableStateOf("") }
+    var proxyPort by remember { mutableStateOf("") }
+    var proxyUsername by remember { mutableStateOf("") }
+    var proxyPassword by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
 
     fun persist(next: List<AiAccount>) {
@@ -47,7 +52,7 @@ fun AccountsScreen(
                 Text("Kelola akun Muse dan Claude", color = Color(0xFFAAA8BD), fontSize = 13.sp)
             }
             Button(onClick = {
-                editing = null; provider = "Claude"; label = ""; key = ""; proxy = ""; error = ""
+                editing = null; provider = "Claude"; label = ""; key = ""; proxyEnabled = false; proxyType = "HTTP"; proxyHost = ""; proxyPort = ""; proxyUsername = ""; proxyPassword = ""; error = ""
                 showEditor = true
             }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah") }
         }
@@ -79,13 +84,16 @@ fun AccountsScreen(
                                     persist(accounts.map { if (it.id == account.id) it.copy(enabled = enabled) else it })
                                 })
                             }
-                            if (account.proxy.isNotBlank()) Text("Proxy: ${account.proxy}",
+                            if (account.proxyEnabled) Text("Proxy: ${account.proxyType} • ${account.proxyHost}:${account.proxyPort}",
                                 color = Color(0xFFAAA8BD), fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                                 TextButton(onClick = { onOpenBrowser(account) }) { Text("Login Browser") }
                                 TextButton(onClick = {
                                     editing = account; provider = account.provider; label = account.label
-                                    key = account.apiKey; proxy = account.proxy; error = ""; showEditor = true
+                                    key = account.apiKey; proxyEnabled = account.proxyEnabled; proxyType = account.proxyType
+                                    proxyHost = account.proxyHost; proxyPort = account.proxyPort
+                                    proxyUsername = account.proxyUsername; proxyPassword = account.proxyPassword
+                                    error = ""; showEditor = true
                                 }) { Text("Edit") }
                                 TextButton(onClick = { onDeleteAccount(account.id); persist(accounts.filterNot { it.id == account.id }) }) {
                                     Text("Hapus", color = Color(0xFFFF8A8A))
@@ -112,10 +120,32 @@ fun AccountsScreen(
                     OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Nama akun") }, singleLine = true)
                     OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("API key (opsional)") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation())
-                    OutlinedTextField(value = proxy, onValueChange = { proxy = it }, label = { Text("Proxy (opsional)") }, singleLine = true,
-                        placeholder = { Text("http://host:port") })
+                    HorizontalDivider()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Gunakan proxy", fontWeight = FontWeight.SemiBold)
+                            Text("Proxy khusus untuk akun ini", color = Color(0xFFAAA8BD), fontSize = 11.sp)
+                        }
+                        Switch(checked = proxyEnabled, onCheckedChange = { proxyEnabled = it })
+                    }
+                    if (proxyEnabled) {
+                        Text("Jenis proxy")
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("HTTP", "HTTPS", "SOCKS5").forEach { type ->
+                                FilterChip(selected = proxyType == type, onClick = { proxyType = type }, label = { Text(type) })
+                            }
+                        }
+                        OutlinedTextField(value = proxyHost, onValueChange = { proxyHost = it }, label = { Text("Host / IP") }, singleLine = true)
+                        OutlinedTextField(value = proxyPort, onValueChange = { proxyPort = it.filter(Char::isDigit) }, label = { Text("Port") }, singleLine = true)
+                        if (proxyType == "SOCKS5") Text("Autentikasi SOCKS5 tidak diaktifkan; gunakan host dan port saja.", color = Color(0xFFFFB36B), fontSize = 11.sp)
+                        else {
+                            Text("Autentikasi (opsional)")
+                            OutlinedTextField(value = proxyUsername, onValueChange = { proxyUsername = it }, label = { Text("Username") }, singleLine = true)
+                            OutlinedTextField(value = proxyPassword, onValueChange = { proxyPassword = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                        }
+                    }
                     if (error.isNotBlank()) Text(error, color = Color.Red, fontSize = 12.sp)
-                    Text("Login Browser membuka situs resmi dalam profil terpisah. API key disimpan terenkripsi; proxy belum digunakan untuk lalu lintas browser.",
+                    Text("API key dan kredensial proxy disimpan terenkripsi. Jika proxy tidak didukung, MasKun tidak akan memaksakannya.",
                         color = Color(0xFFAAA8BD), fontSize = 11.sp)
                 }
             },
@@ -124,8 +154,20 @@ fun AccountsScreen(
                     if (label.isBlank()) { error = "Nama akun wajib diisi." }
                     else {
                         val old = editing
+                        val parsedPort = proxyPort.toIntOrNull()
+                        if (proxyEnabled && (proxyHost.isBlank() || parsedPort == null || parsedPort !in 1..65535)) {
+                            error = "Host dan port proxy yang valid wajib diisi."
+                            return@TextButton
+                        }
+                        if (proxyEnabled && proxyType != "SOCKS5" && (proxyUsername.isBlank() xor proxyPassword.isBlank())) {
+                            error = "Isi username dan password sekaligus, atau kosongkan keduanya."
+                            return@TextButton
+                        }
                         val item = AiAccount(old?.id ?: UUID.randomUUID().toString(), provider,
-                            label.trim(), key.trim(), proxy.trim(), old?.enabled ?: true)
+                            label.trim(), key.trim(), "", old?.enabled ?: true, proxyEnabled, proxyType,
+                            proxyHost.trim(), proxyPort.trim(),
+                            if (proxyType == "SOCKS5") "" else proxyUsername.trim(),
+                            if (proxyType == "SOCKS5") "" else proxyPassword)
                         persist(if (old == null) accounts + item else accounts.map { if (it.id == old.id) item else it })
                         showEditor = false
                     }
