@@ -305,7 +305,7 @@ private fun ProfileScreen(mode: String, onMode: (String) -> Unit, onVps: () -> U
                 Spacer(Modifier.height(10.dp))
                 Text("Dukungan PROXY_OVERRIDE", color = Muted, fontSize = 12.sp)
                 Text(
-                    if (proxySupported) "Tersedia" else "Tidak didukung oleh WebView saat ini",
+                    if (proxySupported) "Tersedia" else "Tidak Support",
                     color = if (proxySupported) Color(0xFF78D6A0) else Color(0xFFFFB36B),
                     fontWeight = FontWeight.SemiBold
                 )
