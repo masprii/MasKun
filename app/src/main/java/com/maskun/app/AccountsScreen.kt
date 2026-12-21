@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.sp
 import java.util.UUID
 
 @Composable
-fun AccountsScreen(store: AccountStore) {
+fun AccountsScreen(store: AccountStore, onOpenBrowser: (AiAccount) -> Unit, onDeleteAccount: (String) -> Unit) {
     var accounts by remember { mutableStateOf(store.load()) }
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<AiAccount?>(null) }
@@ -51,7 +51,7 @@ fun AccountsScreen(store: AccountStore) {
                 Icon(Icons.Default.AccountCircle, null, tint = Color(0xFF9B7BFF), modifier = Modifier.size(52.dp))
                 Spacer(Modifier.height(12.dp))
                 Text("Belum ada akun", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Tambahkan API key resmi Muse atau Claude untuk mulai menyiapkan koneksi.",
+                Text("Tambahkan akun, lalu buka browser terpisah untuk login ke Muse atau Claude.",
                     color = Color(0xFFAAA8BD), fontSize = 12.sp)
             }
         } else {
@@ -77,11 +77,12 @@ fun AccountsScreen(store: AccountStore) {
                             if (account.proxy.isNotBlank()) Text("Proxy: ${account.proxy}",
                                 color = Color(0xFFAAA8BD), fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = { onOpenBrowser(account) }) { Text("Login Browser") }
                                 TextButton(onClick = {
                                     editing = account; provider = account.provider; label = account.label
                                     key = account.apiKey; proxy = account.proxy; error = ""; showEditor = true
                                 }) { Text("Edit") }
-                                TextButton(onClick = { persist(accounts.filterNot { it.id == account.id }) }) {
+                                TextButton(onClick = { onDeleteAccount(account.id); persist(accounts.filterNot { it.id == account.id }) }) {
                                     Text("Hapus", color = Color(0xFFFF8A8A))
                                 }
                             }
@@ -109,7 +110,7 @@ fun AccountsScreen(store: AccountStore) {
                     OutlinedTextField(value = proxy, onValueChange = { proxy = it }, label = { Text("Proxy (opsional)") }, singleLine = true,
                         placeholder = { Text("http://host:port") })
                     if (error.isNotBlank()) Text(error, color = Color.Red, fontSize = 12.sp)
-                    Text("API key disimpan terenkripsi di perangkat. Proxy dicatat per akun; pengaktifan proxy membutuhkan konektor jaringan pada tahap integrasi.",
+                    Text("Login Browser membuka situs resmi dalam profil terpisah. API key disimpan terenkripsi; proxy belum digunakan untuk lalu lintas browser.",
                         color = Color(0xFFAAA8BD), fontSize = 11.sp)
                 }
             },
