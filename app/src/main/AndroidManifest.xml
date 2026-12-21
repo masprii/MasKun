@@ -57,5 +57,37 @@
             android:targetActivity=".BrowserActivity"
             android:process=":browser_profile_8"
             android:exported="false" />
+        <activity
+            android:name=".BrowserProfile1Activity"
+            android:process=":browser_profile_1"
+            android:exported="false" />
+        <activity
+            android:name=".BrowserProfile2Activity"
+            android:process=":browser_profile_2"
+            android:exported="false" />
+        <activity
+            android:name=".BrowserProfile3Activity"
+            android:process=":browser_profile_3"
+            android:exported="false" />
+        <activity
+            android:name=".BrowserProfile4Activity"
+            android:process=":browser_profile_4"
+            android:exported="false" />
+        <activity
+            android:name=".BrowserProfile5Activity"
+            android:process=":browser_profile_5"
+            android:exported="false" />
+        <activity
+            android:name=".BrowserProfile6Activity"
+            android:process=":browser_profile_6"
+            android:exported="false" />
+        <activity
+            android:name=".BrowserProfile7Activity"
+            android:process=":browser_profile_7"
+            android:exported="false" />
+        <activity
+            android:name=".BrowserProfile8Activity"
+            android:process=":browser_profile_8"
+            android:exported="false" />
     </application>
 </manifest>
