@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 
 private val Bg = Color(0xFF10101A)
 private val Surface = Color(0xFF1B1B2A)
@@ -46,7 +47,7 @@ private enum class Page(val label: String, val icon: ImageVector) {
 
 @Composable
 private fun MasKunApp() {
-    var page by remember { mutableStateOf(Page.HOME) }
+    val accountStore = remember { AccountStore(LocalContext.current) }\n    var page by remember { mutableStateOf(Page.HOME) }
     var mode by remember { mutableStateOf("Lokal") }
     var showVpsForm by remember { mutableStateOf(false) }
     var vpsName by remember { mutableStateOf("") }
@@ -89,7 +90,7 @@ private fun MasKunApp() {
                     )
                 } else when (page) {
                     Page.HOME -> HomeScreen(mode, onMode = { mode = it }, onVps = { showVpsForm = true })
-                    Page.ACCOUNTS -> PlaceholderScreen("Akun AI", "Kelola akun Muse dan Claude secara terpisah.", Icons.Default.PersonAdd)
+                    Page.ACCOUNTS -> AccountsScreen(accountStore)
                     Page.GROUPS -> PlaceholderScreen("Grup Kerja", "Buat grup diskusi dan distribusikan tugas ke akun AI.", Icons.Default.Groups)
                     Page.STORE -> PlaceholderScreen("Toko", "Ruang untuk integrasi dan konektor yang akan datang.", Icons.Default.Store)
                     Page.SKILLS -> PlaceholderScreen("Skill", "Kelola instruksi dan kemampuan kerja AI.", Icons.Default.AutoAwesome)
