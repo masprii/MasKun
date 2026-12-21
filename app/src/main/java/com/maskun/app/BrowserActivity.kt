@@ -91,7 +91,7 @@ open class BrowserActivity : Activity() {
         setContentView(root)
 
         val url = when (provider.lowercase()) {
-            "muse" -> "https://www.meta.ai/"
+            "muse" -> "https://muse.ai"
             else -> "https://claude.ai/"
         }
         if (reset) clearProfileData { webView.loadUrl(url) } else webView.loadUrl(url)
