@@ -145,11 +145,13 @@ open class BrowserActivity : Activity() {
     }
 
     private fun showProxyChoice(message:String, launch:()->Unit) {
-        AlertDialog.Builder(this).setTitle("Proxy tidak tersedia")
-            .setMessage(message + "\nLanjutkan membuka situs tanpa proxy?")
-            .setPositiveButton("Lanjut tanpa proxy") { _,_ -> launch() }
-            .setNegativeButton("Batalkan") { _,_ -> finish() }
-            .setOnCancelListener { finish() }.show()
+        clearProxyThen {
+            AlertDialog.Builder(this).setTitle("Proxy tidak tersedia")
+                .setMessage(message + "\\nLanjutkan membuka situs tanpa proxy?")
+                .setPositiveButton("Lanjut tanpa proxy") { _,_ -> launch() }
+                .setNegativeButton("Batalkan") { _,_ -> finish() }
+                .setOnCancelListener { finish() }.show()
+        }
     }
 
     private fun clearProxyThen(done:()->Unit) {
