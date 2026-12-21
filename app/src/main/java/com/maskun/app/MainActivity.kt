@@ -23,6 +23,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 
 private val Bg = Color(0xFF10101A)
 private val Surface = Color(0xFF1B1B2A)
@@ -275,6 +277,14 @@ private fun PlaceholderScreen(title: String, description: String, icon: ImageVec
 
 @Composable
 private fun ProfileScreen(mode: String, onMode: (String) -> Unit, onVps: () -> Unit) {
+    val proxySupported = remember {
+        runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) }.getOrDefault(false)
+    }
+    val webViewVersion = remember {
+        runCatching { WebViewCompat.getCurrentWebViewPackage()?.versionName ?: "Tidak terdeteksi" }
+            .getOrDefault("Tidak dapat dibaca")
+    }
+
     Column(Modifier.fillMaxSize()) {
         Header("Saya", "Pengaturan aplikasi MasKun")
         Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = Surface), shape = RoundedCornerShape(18.dp)) {
@@ -283,6 +293,27 @@ private fun ProfileScreen(mode: String, onMode: (String) -> Unit, onVps: () -> U
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(onClick = { onMode("Lokal") }, modifier = Modifier.fillMaxWidth()) { Text("Gunakan mode lokal") }
                 OutlinedButton(onClick = onVps, modifier = Modifier.fillMaxWidth()) { Text("Pengaturan VPS") }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = Surface), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Kompatibilitas Proxy", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Text("Android System WebView", color = Muted, fontSize = 12.sp)
+                Text(webViewVersion, color = Color.White, fontSize = 14.sp)
+                Spacer(Modifier.height(10.dp))
+                Text("Dukungan PROXY_OVERRIDE", color = Muted, fontSize = 12.sp)
+                Text(
+                    if (proxySupported) "Tersedia" else "Tidak didukung oleh WebView saat ini",
+                    color = if (proxySupported) Color(0xFF78D6A0) else Color(0xFFFFB36B),
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Pemeriksaan ini hanya memastikan API proxy WebView tersedia. Dukungan jenis proxy dan autentikasi akan diuji terpisah.",
+                    color = Muted, fontSize = 11.sp
+                )
             }
         }
     }
