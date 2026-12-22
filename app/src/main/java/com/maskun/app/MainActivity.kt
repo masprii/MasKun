@@ -52,7 +52,9 @@ private fun MasKunApp() {
     val context = LocalContext.current
     val accountStore = remember(context) { AccountStore(context) }
     val browserProfileStore = remember(context) { BrowserProfileStore(context) }
+    val groupStore = remember(context) { GroupStore(context) }
     var accounts by remember { mutableStateOf(accountStore.load()) }
+    var groups by remember { mutableStateOf(groupStore.load()) }
     var page by remember { mutableStateOf(Page.HOME) }
     var mode by remember { mutableStateOf("Lokal") }
     var showVpsForm by remember { mutableStateOf(false) }
@@ -110,7 +112,7 @@ private fun MasKunApp() {
                         val opened = browserProfileStore.open(context, account)
                         if (!opened) android.widget.Toast.makeText(context, "Maksimal 8 profil browser terpisah. Hapus profil akun yang tidak digunakan.", android.widget.Toast.LENGTH_LONG).show()
                     }, onDeleteAccount = { accountId -> browserProfileStore.release(accountId) })
-                    Page.GROUPS -> PlaceholderScreen("Grup Kerja", "Buat grup diskusi dan distribusikan tugas ke akun AI.", Icons.Default.Groups)
+                    Page.GROUPS -> GroupsScreen(groupStore, accounts, groups, onGroupsChange = { groups = it })
                     Page.STORE -> PlaceholderScreen("Toko", "Ruang untuk integrasi dan konektor yang akan datang.", Icons.Default.Store)
                     Page.SKILLS -> PlaceholderScreen("Skill", "Kelola instruksi dan kemampuan kerja AI.", Icons.Default.AutoAwesome)
                     Page.PROFILE -> ProfileScreen(mode, onMode = { mode = it }, onVps = { showVpsForm = true })
