@@ -58,6 +58,13 @@ fun GroupsScreen(
         store.save(next)
     }
     val selected = groups.firstOrNull { it.id == selectedId }
+    val managerAccount = selected?.let { group ->
+        if (group.managerId == "auto") {
+            group.members.mapNotNull { member -> accounts.firstOrNull { it.id == member.accountId && it.enabled } }
+                .firstOrNull { it.provider == "Claude" && it.apiKey.isNotBlank() }
+                ?: group.members.mapNotNull { member -> accounts.firstOrNull { it.id == member.accountId && it.enabled } }.firstOrNull()
+        } else accounts.firstOrNull { it.id == group.managerId }
+    }
 
     if (selected != null) {
         Column(Modifier.fillMaxSize()) {
@@ -79,8 +86,12 @@ fun GroupsScreen(
                     Text("Tujuan proyek", color = GroupPurple, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Text(selected.goal.ifBlank { "Belum ada deskripsi tujuan." }, color = Color.White, fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
-                    Text("Manager: " + if (selected.managerId == "auto") "Otomatis" else accounts.firstOrNull { it.id == selected.managerId }?.label.orEmpty(),
+                    Text("Manager: " + (managerAccount?.label ?: "Belum tersedia") +
+                        if (selected.managerId == "auto") " (otomatis)" else " (manual)",
                         color = GroupMuted, fontSize = 11.sp)
+                    Text("Anggota: " + selected.members.joinToString { member ->
+                        (accounts.firstOrNull { it.id == member.accountId }?.label ?: "Akun dihapus") + " (" + member.role + ")"
+                    }, color = GroupMuted, fontSize = 11.sp)
                     Text("Diskusi AI: ${if (selected.discussionEnabled) "Aktif" else "Nonaktif"} • Persetujuan: ${if (selected.approvalRequired) "Wajib" else "Opsional"}",
                         color = GroupMuted, fontSize = 11.sp)
                 }
