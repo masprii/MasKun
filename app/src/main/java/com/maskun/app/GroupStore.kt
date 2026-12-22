@@ -20,7 +20,8 @@ data class GroupTask(
     val description: String = "",
     val assigneeId: String = "",
     val status: String = "Menunggu",
-    val result: String = ""
+    val result: String = "",
+    val skillId: String = ""
 )
 data class WorkGroup(
     val id: String = UUID.randomUUID().toString(),
@@ -62,7 +63,7 @@ class GroupStore(context: Context) {
                     tasks = (0 until tasks.length()).map { j ->
                         val t = tasks.getJSONObject(j)
                         GroupTask(t.optString("id"), t.optString("title"), t.optString("description"),
-                            t.optString("assigneeId"), t.optString("status", "Menunggu"), t.optString("result"))
+                            t.optString("assigneeId"), t.optString("status", "Menunggu"), t.optString("result"), t.optString("skillId"))
                     },
                     messages = (0 until messages.length()).map { j ->
                         val m = messages.getJSONObject(j)
@@ -83,7 +84,7 @@ class GroupStore(context: Context) {
             val tasks = JSONArray()
             g.tasks.forEach { tasks.put(JSONObject().put("id", it.id).put("title", it.title)
                 .put("description", it.description).put("assigneeId", it.assigneeId)
-                .put("status", it.status).put("result", it.result)) }
+                .put("status", it.status).put("result", it.result).put("skillId", it.skillId)) }
             val messages = JSONArray()
             g.messages.forEach { messages.put(JSONObject().put("id", it.id).put("senderId", it.senderId)
                 .put("senderName", it.senderName).put("text", it.text).put("createdAt", it.createdAt).put("kind", it.kind)) }
