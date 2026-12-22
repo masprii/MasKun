@@ -14,7 +14,12 @@ class BrowserProfileStore(context: Context) {
     fun profileFor(accountId: String): BrowserProfile? {
         val profiles = readProfiles()
         val existing = profiles.optInt(accountId, 0)
-        if (existing in 1..MAX_PROFILES) return BrowserProfile(existing, false)
+        if (existing in 1..MAX_PROFILES) {
+            val dirty = prefs.getStringSet(KEY_DIRTY, emptySet()).orEmpty().toMutableSet()
+            val reset = dirty.remove(existing.toString())
+            if (reset) prefs.edit().putStringSet(KEY_DIRTY, dirty).apply()
+            return BrowserProfile(existing, reset)
+        }
 
         val occupied = profiles.keys().asSequence().map { key -> profiles.optInt(key, 0) }.toSet()
         val slot = (1..MAX_PROFILES).firstOrNull { it !in occupied } ?: return null
@@ -24,6 +29,15 @@ class BrowserProfileStore(context: Context) {
         profiles.put(accountId, slot)
         prefs.edit().putString(KEY_PROFILES, profiles.toString()).putStringSet(KEY_DIRTY, dirty).apply()
         return BrowserProfile(slot, reset)
+    }
+
+    @Synchronized
+    fun markForLogout(accountId: String) {
+        val slot = readProfiles().optInt(accountId, 0)
+        if (slot !in 1..MAX_PROFILES) return
+        val dirty = prefs.getStringSet(KEY_DIRTY, emptySet()).orEmpty().toMutableSet()
+        dirty.add(slot.toString())
+        prefs.edit().putStringSet(KEY_DIRTY, dirty).apply()
     }
 
     @Synchronized
