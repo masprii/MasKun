@@ -26,7 +26,7 @@ object AiApiClient {
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("x-api-key", account.apiKey)
-            setRequestProperty("anthropic-version", "2023-06-01")
+            setRequestProperty("anthropic-version", "2026-10-21")
         }
 
         try {
