@@ -51,6 +51,7 @@ private enum class Page(val label: String, val icon: ImageVector) {
 private fun MasKunApp() {
     val context = LocalContext.current
     val accountStore = remember(context) { AccountStore(context) }
+    val settingsStore = remember(context) { AppSettingsStore(context) }
     val browserProfileStore = remember(context) { BrowserProfileStore(context) }
     val groupStore = remember(context) { GroupStore(context) }
     val skillStore = remember(context) { SkillStore(context) }
@@ -58,13 +59,20 @@ private fun MasKunApp() {
     var groups by remember { mutableStateOf(groupStore.load()) }
     var skills by remember { mutableStateOf(skillStore.load()) }
     var page by remember { mutableStateOf(Page.HOME) }
-    var mode by remember { mutableStateOf("Lokal") }
+    var settings by remember { mutableStateOf(settingsStore.load()) }
+    var mode by remember { mutableStateOf(settings.mode) }
     var showVpsForm by remember { mutableStateOf(false) }
-    var vpsName by remember { mutableStateOf("") }
-    var vpsHost by remember { mutableStateOf("") }
-    var backendUrl by remember { mutableStateOf("") }
-    var backendPort by remember { mutableStateOf("8000") }
-    var apiToken by remember { mutableStateOf("") }
+    var vpsName by remember { mutableStateOf(settings.vpsName) }
+    var vpsHost by remember { mutableStateOf(settings.vpsHost) }
+    var backendUrl by remember { mutableStateOf(settings.backendUrl) }
+    var backendPort by remember { mutableStateOf(settings.backendPort) }
+    var apiToken by remember { mutableStateOf(settings.apiToken) }
+
+    fun updateMode(value: String) {
+        mode = value
+        settings = settings.copy(mode = value)
+        settingsStore.save(settings)
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         background = Bg, surface = Surface, primary = Purple,
@@ -96,13 +104,19 @@ private fun MasKunApp() {
                         port = backendPort, onPort = { backendPort = it },
                         token = apiToken, onToken = { apiToken = it },
                         onBack = { showVpsForm = false },
-                        onSave = { mode = "VPS"; showVpsForm = false }
+                        onSave = {
+                            settings = AppSettings("VPS", vpsName.trim(), vpsHost.trim(), backendUrl.trim(),
+                                backendPort.trim(), apiToken)
+                            settingsStore.save(settings)
+                            mode = "VPS"
+                            showVpsForm = false
+                        }
                     )
                 } else when (page) {
                     Page.HOME -> HomeScreen(
                         mode = mode,
                         accounts = accounts,
-                        onMode = { mode = it },
+                        onMode = { updateMode(it) },
                         onVps = { showVpsForm = true },
                         onOpenAccount = { account ->
                             val opened = browserProfileStore.open(context, account)
@@ -117,7 +131,7 @@ private fun MasKunApp() {
                     Page.GROUPS -> GroupsScreen(groupStore, accounts, groups, onGroupsChange = { groups = it })
                     Page.STORE -> StoreScreen(onManageAccounts = { page = Page.ACCOUNTS }, onVpsSettings = { showVpsForm = true })
                     Page.SKILLS -> SkillsScreen(skillStore, skills, onSkillsChange = { skills = it })
-                    Page.PROFILE -> ProfileScreen(mode, onMode = { mode = it }, onVps = { showVpsForm = true })
+                    Page.PROFILE -> ProfileScreen(mode, settings, onMode = { updateMode(it) }, onVps = { showVpsForm = true })
                 }
             }
         }
@@ -280,7 +294,7 @@ private fun PlaceholderScreen(title: String, description: String, icon: ImageVec
 }
 
 @Composable
-private fun ProfileScreen(mode: String, onMode: (String) -> Unit, onVps: () -> Unit) {
+private fun ProfileScreen(mode: String, settings: AppSettings, onMode: (String) -> Unit, onVps: () -> Unit) {
     val context = LocalContext.current
     val proxySupported = remember {
         runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) }.getOrDefault(false)
@@ -298,6 +312,11 @@ private fun ProfileScreen(mode: String, onMode: (String) -> Unit, onVps: () -> U
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(onClick = { onMode("Lokal") }, modifier = Modifier.fillMaxWidth()) { Text("Gunakan mode lokal") }
                 OutlinedButton(onClick = onVps, modifier = Modifier.fillMaxWidth()) { Text("Pengaturan VPS") }
+                if (settings.vpsName.isNotBlank() || settings.backendUrl.isNotBlank() || settings.vpsHost.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Konfigurasi tersimpan: ${settings.vpsName.ifBlank { settings.vpsHost }}", color = Muted, fontSize = 12.sp)
+                    Text("Status: belum diuji / belum terhubung ke backend", color = Color(0xFFFFB36B), fontSize = 11.sp)
+                }
             }
         }
         Spacer(Modifier.height(16.dp))
