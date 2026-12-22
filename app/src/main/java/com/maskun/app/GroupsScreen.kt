@@ -31,6 +31,7 @@ fun GroupsScreen(
     store: GroupStore,
     accounts: List<AiAccount>,
     groups: List<WorkGroup>,
+    skills: List<WorkSkill>,
     onGroupsChange: (List<WorkGroup>) -> Unit
 ) {
     var selectedId by remember { mutableStateOf<String?>(null) }
@@ -47,6 +48,7 @@ fun GroupsScreen(
     var taskTitle by remember { mutableStateOf("") }
     var taskDescription by remember { mutableStateOf("") }
     var taskAssignee by remember { mutableStateOf("auto") }
+    var taskSkillId by remember { mutableStateOf("") }
     var chatText by remember { mutableStateOf("") }
     var runningTaskId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -85,7 +87,7 @@ fun GroupsScreen(
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Tugas proyek", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                TextButton(onClick = { taskTitle = ""; taskDescription = ""; taskAssignee = "auto"; showTask = true }) { Text("Tambah tugas", color = GroupPurple) }
+                TextButton(onClick = { taskTitle = ""; taskDescription = ""; taskAssignee = "auto"; taskSkillId = ""; showTask = true }) { Text("Tambah tugas", color = GroupPurple) }
             }
             if (selected.tasks.isNotEmpty()) {
                 LazyColumn(Modifier.heightIn(max = 180.dp).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -118,7 +120,8 @@ fun GroupsScreen(
                                             save(groups.map { if (it.id == selected.id) started else it })
                                             scope.launch {
                                                 try {
-                                                    val prompt = "Anda adalah anggota tim AI dalam proyek MasKun. Tujuan proyek: ${selected.goal}. Tugas: ${task.title}. Instruksi: ${task.description}. Berikan hasil yang jelas, terstruktur, dan langsung menjawab tugas. Jika ada keterbatasan data, nyatakan secara jujur."
+                                                    val skill = skills.firstOrNull { it.id == task.skillId && it.enabled }
+                                                    val prompt = "Anda adalah anggota tim AI dalam proyek MasKun. Tujuan proyek: ${selected.goal}. Tugas: ${task.title}. Instruksi: ${task.description}. " + (skill?.let { "Skill: ${it.name}. Instruksi skill: ${it.instructions}. " } ?: "") + "Berikan hasil yang jelas, terstruktur, dan langsung menjawab tugas. Jika ada keterbatasan data, nyatakan secara jujur."
                                                     val answer = withContext(Dispatchers.IO) { AiApiClient.generate(member, prompt) }
                                                     val latest = groups.firstOrNull { it.id == selected.id } ?: started
                                                     val done = latest.copy(tasks = latest.tasks.map { if (it.id == task.id) it.copy(status = "Selesai", result = answer) else it },
@@ -304,6 +307,20 @@ fun GroupsScreen(
                         }
                     }
                 }
+                if (skills.any { it.enabled }) {
+                    var skillExpanded by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = { skillExpanded = true }) {
+                            Text(skills.firstOrNull { it.id == taskSkillId }?.name ?: "Tanpa Skill")
+                        }
+                        DropdownMenu(expanded = skillExpanded, onDismissRequest = { skillExpanded = false }) {
+                            DropdownMenuItem(text = { Text("Tanpa Skill") }, onClick = { taskSkillId = ""; skillExpanded = false })
+                            skills.filter { it.enabled }.forEach { skill ->
+                                DropdownMenuItem(text = { Text(skill.name) }, onClick = { taskSkillId = skill.id; skillExpanded = false })
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -311,7 +328,7 @@ fun GroupsScreen(
                 val assignee = if (taskAssignee == "auto" && selected.members.isNotEmpty())
                     selected.members.filter { it.accountId != selected.managerId }.ifEmpty { selected.members }.first().accountId
                 else taskAssignee
-                val task = GroupTask(title = taskTitle.trim(), description = taskDescription.trim(), assigneeId = assignee)
+                val task = GroupTask(title = taskTitle.trim(), description = taskDescription.trim(), assigneeId = assignee, skillId = taskSkillId)
                 val updated = selected.copy(tasks = selected.tasks + task,
                     messages = selected.messages + GroupMessage(senderName = "MasKun",
                         text = "Tugas baru: ${task.title}. Penanggung jawab: ${accounts.firstOrNull { it.id == assignee }?.label ?: "belum ditentukan"}.", kind = "task"))
