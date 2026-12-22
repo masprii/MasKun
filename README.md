@@ -19,6 +19,8 @@ The workflow uses JDK 17, Gradle 8.13, Android SDK 36, and builds `assembleDebug
 - [x] Account management for Muse and Claude
 - [x] Encrypted API keys and proxy credentials using Android Keystore AES/GCM
 - [x] Per-account HTTP, HTTPS, and SOCKS5 proxy configuration (SOCKS5 authentication is not enabled)
+- [x] Per-account browser session reset on next open
+- [x] Explicit Claude API connectivity test
 - [x] Separate WebView browser profiles for up to eight accounts
 - [x] Local group/project storage with member selection and custom roles
 - [x] Manual or automatic Manager selection
