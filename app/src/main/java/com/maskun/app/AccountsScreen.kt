@@ -11,6 +11,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,6 +45,9 @@ fun AccountsScreen(
     var proxyUsername by remember { mutableStateOf("") }
     var proxyPassword by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var testingAccountId by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     fun persist(next: List<AiAccount>) {
         onAccountsChange(next)
@@ -90,6 +97,21 @@ fun AccountsScreen(
                             if (account.proxyEnabled) Text("Proxy: ${account.proxyType} • ${account.proxyHost}:${account.proxyPort}",
                                 color = Color(0xFFAAA8BD), fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                if (account.provider == "Claude" && account.apiKey.isNotBlank()) {
+                                    TextButton(enabled = testingAccountId != account.id, onClick = {
+                                        testingAccountId = account.id
+                                        scope.launch {
+                                            val result = runCatching {
+                                                withContext(Dispatchers.IO) {
+                                                    AiApiClient.generate(account, "Balas singkat: koneksi API MasKun berhasil.")
+                                                }
+                                            }
+                                            val message = if (result.isSuccess) "API Claude berhasil dihubungi." else "Tes API gagal: " + (result.exceptionOrNull()?.message ?: "kesalahan")
+                                            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                                            testingAccountId = null
+                                        }
+                                    }) { Text(if (testingAccountId == account.id) "Menguji…" else "Tes API") }
+                                }
                                 TextButton(onClick = { onOpenBrowser(account) }) { Text("Login Browser") }
                                 TextButton(onClick = { onResetBrowser(account.id) }) { Text("Reset sesi") }
                                 TextButton(onClick = {
