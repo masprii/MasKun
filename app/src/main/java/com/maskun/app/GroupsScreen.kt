@@ -39,6 +39,7 @@ fun GroupsScreen(
     var groupName by remember { mutableStateOf("") }
     var groupGoal by remember { mutableStateOf("") }
     var draftMembers by remember { mutableStateOf(setOf<String>()) }
+    var draftRoles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var managerId by remember { mutableStateOf("auto") }
     var autoAssign by remember { mutableStateOf(true) }
     var discussion by remember { mutableStateOf(true) }
@@ -178,7 +179,7 @@ fun GroupsScreen(
                     Text("Ruang kolaborasi dan pembagian tugas AI", color = GroupMuted, fontSize = 13.sp)
                 }
                 Button(onClick = {
-                    groupName = ""; groupGoal = ""; draftMembers = emptySet(); managerId = "auto"
+                    groupName = ""; groupGoal = ""; draftMembers = emptySet(); draftRoles = emptyMap(); managerId = "auto"
                     autoAssign = true; discussion = true; approval = true; showCreate = true
                 }) { Icon(Icons.Default.Add, null); Text("Buat") }
             }
@@ -240,10 +241,13 @@ fun GroupsScreen(
                                     Text(account.label, fontSize = 13.sp)
                                     Text(account.provider, color = GroupMuted, fontSize = 10.sp)
                                 }
-                                var role by remember(account.id) { mutableStateOf("Anggota") }
-                                TextButton(onClick = { role = if (role == "Anggota") "Peneliti" else if (role == "Peneliti") "Penulis" else "Anggota" }) {
-                                    Text(role, fontSize = 10.sp, color = GroupPurple)
-                                }
+                                OutlinedTextField(
+                                    value = draftRoles[account.id] ?: "Anggota",
+                                    onValueChange = { draftRoles = draftRoles + (account.id to it) },
+                                    label = { Text("Peran") },
+                                    modifier = Modifier.width(118.dp),
+                                    singleLine = true
+                                )
                             }
                         }
                         Text("Manager", fontWeight = FontWeight.SemiBold)
@@ -269,7 +273,7 @@ fun GroupsScreen(
         },
         confirmButton = {
             TextButton(enabled = groupName.isNotBlank() && draftMembers.isNotEmpty(), onClick = {
-                val members = draftMembers.map { GroupMember(it) }
+                val members = draftMembers.map { GroupMember(it, draftRoles[it]?.trim()?.ifBlank { "Anggota" } ?: "Anggota") }
                 val initial = WorkGroup(name = groupName.trim(), goal = groupGoal.trim(), managerId = managerId,
                     autoAssign = autoAssign, discussionEnabled = discussion, approvalRequired = approval,
                     members = members, messages = listOf(GroupMessage(senderName = "MasKun",
