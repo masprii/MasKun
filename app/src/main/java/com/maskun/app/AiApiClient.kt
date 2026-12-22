@@ -10,17 +10,14 @@ import java.net.URL
 object AiApiClient {
     fun generate(account: AiAccount, prompt: String): String {
         require(account.apiKey.isNotBlank()) { "Akun ${account.label} belum memiliki API key. Browser login tidak dapat dipakai untuk eksekusi API." }
-        val (endpoint, body) = if (account.provider.equals("Muse", true)) {
-            "https://api.meta.ai/v1/responses" to JSONObject()
-                .put("model", "muse-spark-1.3")
-                .put("input", prompt)
-                .put("max_output_tokens", 3000)
-        } else {
-            "https://api.anthropic.com/v1/messages" to JSONObject()
-                .put("model", "claude-sonnet-5-6")
-                .put("max_tokens", 3000)
-                .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+        require(account.provider.equals("Claude", true)) {
+            "Eksekusi API untuk akun Muse belum diaktifkan. MasKun menggunakan situs muse.ai untuk browser login dan belum memiliki endpoint AI generatif resmi yang terverifikasi. Akun Muse tetap dapat dipakai melalui browser terpisah."
         }
+        val endpoint = "https://api.anthropic.com/v1/messages"
+        val body = JSONObject()
+            .put("model", "claude-sonnet-5-6")
+            .put("max_tokens", 3000)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
 
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -28,12 +25,8 @@ object AiApiClient {
             readTimeout = 90000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
-            if (account.provider.equals("Muse", true)) {
-                setRequestProperty("Authorization", "Bearer ${account.apiKey}")
-            } else {
-                setRequestProperty("x-api-key", account.apiKey)
-                setRequestProperty("anthropic-version", "2023-06-01")
-            }
+            setRequestProperty("x-api-key", account.apiKey)
+            setRequestProperty("anthropic-version", "2023-06-01")
         }
 
         try {
@@ -49,24 +42,11 @@ object AiApiClient {
                     ?: json.optString("message").ifBlank { "HTTP $code" }
                 throw IllegalStateException("API ${account.provider}: $message")
             }
-            val answer = if (account.provider.equals("Muse", true)) {
-                val output = json.optJSONArray("output") ?: JSONArray()
-                buildString {
-                    for (i in 0 until output.length()) {
-                        val content = output.optJSONObject(i)?.optJSONArray("content") ?: continue
-                        for (j in 0 until content.length()) {
-                            val block = content.optJSONObject(j) ?: continue
-                            if (block.optString("type") == "output_text") append(block.optString("text"))
-                        }
-                    }
-                }
-            } else {
-                val blocks = json.optJSONArray("content") ?: JSONArray()
-                buildString {
-                    for (i in 0 until blocks.length()) {
-                        val block = blocks.optJSONObject(i) ?: continue
-                        if (block.optString("type") == "text") append(block.optString("text"))
-                    }
+            val blocks = json.optJSONArray("content") ?: JSONArray()
+            val answer = buildString {
+                for (i in 0 until blocks.length()) {
+                    val block = blocks.optJSONObject(i) ?: continue
+                    if (block.optString("type") == "text") append(block.optString("text"))
                 }
             }
             return answer.trim().ifBlank { "Model tidak mengembalikan teks." }
