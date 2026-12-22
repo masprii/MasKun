@@ -1,30 +1,42 @@
 # MasKun – AI Multi-Account Workspace
 
-Android starter project for MasKun. The first milestone contains the dark UI shell, navigation, local/VPS mode selection, and a VPS configuration form.
+MasKun is an Android Kotlin + Jetpack Compose workspace for managing isolated AI browser profiles, organizing multi-account projects, and executing supported API tasks.
 
-## Build on GitHub
-1. Create a new GitHub repository.
-2. Upload the contents of this folder to the repository root (not the containing folder).
-3. Open **Actions** and run **Build MasKun APK**, or push to `main`/`master`.
-4. When the workflow succeeds, open the workflow run and download the `MasKun-debug-apk` artifact.
+## Build APK
 
-## Build locally
-Requires JDK 17, Android SDK platform 36, and Gradle 8.13:
+The APK workflow is intentionally manual so intermediate source commits do not trigger repeated builds.
 
-```bash
-gradle assembleDebug
-```
+1. Open **GitHub → Actions → Build MasKun APK**.
+2. Select **Run workflow** on the main branch.
+3. When the run succeeds, download the **MasKun-debug-apk** artifact.
 
-## Current milestone
-- [x] MasKun branding and dark purple UI
-- [x] Six navigation destinations
-- [x] Local and VPS mode selector (UI state only in this milestone)
-- [x] VPS connection form (UI state only; not yet connected or persisted)
-- [ ] Persistent local database and encrypted settings
-- [ ] Account management and per-account proxy profiles
-- [ ] Group/task orchestration
-- [ ] Official Muse and Claude API adapters
-- [ ] VPS backend and health-check integration
+The workflow uses JDK 17, Gradle 8.13, Android SDK 36, and builds `assembleDebug`.
 
-## Security notes
-Do not commit API tokens, passwords, SSH keys, or account credentials. The VPS form in this milestone is a UI prototype and does not yet store or transmit its values. Use official service APIs and supported authentication methods; do not automate consumer-account sessions contrary to provider terms.
+## Implemented
+
+- [x] MasKun dark purple UI and six navigation destinations
+- [x] Local/VPS mode selection with locally persisted VPS configuration
+- [x] Account management for Muse and Claude
+- [x] Encrypted API keys and proxy credentials using Android Keystore AES/GCM
+- [x] Per-account HTTP, HTTPS, and SOCKS5 proxy configuration (SOCKS5 authentication is not enabled)
+- [x] Separate WebView browser profiles for up to eight accounts
+- [x] Local group/project storage with member selection and custom roles
+- [x] Manual or automatic Manager selection
+- [x] Manual or automatic task assignment
+- [x] Group chat-style conversation history
+- [x] Optional Manager replies in group discussions
+- [x] User approval prompt before running a group task
+- [x] Claude Developer API task execution and Manager result consolidation
+- [x] Reusable Skills: create, edit, enable/disable, delete, and apply to tasks
+- [x] Integration catalog for available MasKun capabilities
+
+## Important integration boundaries
+
+- Claude task execution uses the official Anthropic Messages API and requires a Claude Developer API key from Claude Console. A claude.ai browser login is not an API credential.
+- Muse accounts currently use the isolated muse.ai browser. MasKun does not automate consumer sessions or send Muse credentials to an unverified generative API.
+- VPS settings are saved locally with the access token encrypted, but a live VPS backend is not included. The app therefore labels the VPS configuration as not yet connected until a backend endpoint/service is supplied.
+- Browser profiles are separate WebView data directories and run in isolated Android processes. The current implementation supports up to eight profiles.
+
+## Security
+
+Do not commit API tokens, proxy credentials, or server secrets. API keys and proxy credentials are encrypted at rest with Android Keystore. Use official provider APIs and supported authentication methods; do not scrape or automate consumer-account sessions contrary to provider terms.
