@@ -11,6 +11,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,6 +47,8 @@ fun GroupsScreen(
     var taskDescription by remember { mutableStateOf("") }
     var taskAssignee by remember { mutableStateOf("auto") }
     var chatText by remember { mutableStateOf("") }
+    var runningTaskId by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     fun save(next: List<WorkGroup>) {
         onGroupsChange(next)
@@ -91,12 +96,47 @@ fun GroupsScreen(
                                     Text("${accounts.firstOrNull { it.id == task.assigneeId }?.label ?: if (task.assigneeId == "auto") "Belum ditentukan" else "Anggota"} • ${task.status}",
                                         color = GroupMuted, fontSize = 10.sp)
                                 }
-                                if (task.status != "Selesai") TextButton(onClick = {
-                                    val changed = task.copy(status = "Selesai")
-                                    val updated = selected.copy(tasks = selected.tasks.map { if (it.id == task.id) changed else it },
-                                        messages = selected.messages + GroupMessage(senderName = "MasKun", text = "Status tugas '${task.title}' diubah menjadi Selesai.", kind = "system"))
-                                    save(groups.map { if (it.id == selected.id) updated else it })
-                                }) { Text("Selesai", color = GroupPurple, fontSize = 11.sp) }
+                                if (task.status != "Selesai") {
+                                    TextButton(enabled = runningTaskId != task.id && task.status != "Berjalan", onClick = {
+                                        val member = accounts.firstOrNull { it.id == task.assigneeId }
+                                            ?: accounts.firstOrNull { a -> selected.members.any { it.accountId == a.id } }
+                                        if (member == null) {
+                                            val updated = selected.copy(messages = selected.messages + GroupMessage(
+                                                senderName = "MasKun", text = "Tugas belum dapat dijalankan: belum ada anggota AI yang tersedia.", kind = "system"))
+                                            save(groups.map { if (it.id == selected.id) updated else it })
+                                        } else if (member.apiKey.isBlank()) {
+                                            val updated = selected.copy(messages = selected.messages + GroupMessage(
+                                                senderName = "MasKun", text = "Akun ${member.label} belum memiliki API key. Tambahkan API key resmi pada menu Akun untuk menjalankan tugas melalui API.", kind = "system"))
+                                            save(groups.map { if (it.id == selected.id) updated else it })
+                                        } else {
+                                            runningTaskId = task.id
+                                            val running = task.copy(status = "Berjalan", assigneeId = member.id)
+                                            val started = selected.copy(tasks = selected.tasks.map { if (it.id == task.id) running else it },
+                                                messages = selected.messages + GroupMessage(senderId = member.id, senderName = member.label,
+                                                    text = "Saya mulai mengerjakan: ${task.title}", kind = "task"))
+                                            save(groups.map { if (it.id == selected.id) started else it })
+                                            scope.launch {
+                                                try {
+                                                    val prompt = "Anda adalah anggota tim AI dalam proyek MasKun. Tujuan proyek: ${selected.goal}. Tugas: ${task.title}. Instruksi: ${task.description}. Berikan hasil yang jelas, terstruktur, dan langsung menjawab tugas. Jika ada keterbatasan data, nyatakan secara jujur."
+                                                    val answer = withContext(Dispatchers.IO) { AiApiClient.generate(member, prompt) }
+                                                    val latest = groups.firstOrNull { it.id == selected.id } ?: started
+                                                    val done = latest.copy(tasks = latest.tasks.map { if (it.id == task.id) it.copy(status = "Selesai", result = answer) else it },
+                                                        messages = latest.messages + GroupMessage(senderId = member.id, senderName = member.label,
+                                                            text = answer, kind = "result"))
+                                                    save(groups.map { if (it.id == selected.id) done else it })
+                                                } catch (e: Exception) {
+                                                    val latest = groups.firstOrNull { it.id == selected.id } ?: started
+                                                    val failed = latest.copy(tasks = latest.tasks.map { if (it.id == task.id) it.copy(status = "Gagal") else it },
+                                                        messages = latest.messages + GroupMessage(senderName = "MasKun",
+                                                            text = "Tugas '${task.title}' gagal: ${e.message ?: "Kesalahan koneksi API"}. Periksa API key, koneksi internet, dan kuota akun.", kind = "system"))
+                                                    save(groups.map { if (it.id == selected.id) failed else it })
+                                                } finally {
+                                                    runningTaskId = null
+                                                }
+                                            }
+                                        }
+                                    }) { Text(if (runningTaskId == task.id) "Proses…" else if (selected.approvalRequired) "Setujui & jalankan" else "Jalankan", color = GroupPurple, fontSize = 10.sp) }
+                                }
                             }
                         }
                     }
