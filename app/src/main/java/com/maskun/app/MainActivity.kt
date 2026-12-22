@@ -128,7 +128,7 @@ private fun MasKunApp() {
                         val opened = browserProfileStore.open(context, account)
                         if (!opened) android.widget.Toast.makeText(context, "Maksimal 8 profil browser terpisah. Hapus profil akun yang tidak digunakan.", android.widget.Toast.LENGTH_LONG).show()
                     }, onDeleteAccount = { accountId -> browserProfileStore.release(accountId) })
-                    Page.GROUPS -> GroupsScreen(groupStore, accounts, groups, onGroupsChange = { groups = it })
+                    Page.GROUPS -> GroupsScreen(groupStore, accounts, groups, skills, onGroupsChange = { groups = it })
                     Page.STORE -> StoreScreen(onManageAccounts = { page = Page.ACCOUNTS }, onVpsSettings = { showVpsForm = true })
                     Page.SKILLS -> SkillsScreen(skillStore, skills, onSkillsChange = { skills = it })
                     Page.PROFILE -> ProfileScreen(mode, settings, onMode = { updateMode(it) }, onVps = { showVpsForm = true })
