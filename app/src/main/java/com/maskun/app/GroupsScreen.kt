@@ -99,11 +99,11 @@ fun GroupsScreen(
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Tugas proyek", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                TextButton(onClick = { taskTitle = ""; taskDescription = ""; taskAssignee = "auto"; taskSkillId = ""; showTask = true }) { Text("Tambah tugas", color = GroupPurple) }
+                TextButton(onClick = { taskTitle = ""; taskDescription = ""; taskAssignee = if (selected.autoAssign) "auto" else (selected.members.firstOrNull()?.accountId ?: "auto"); taskSkillId = ""; showTask = true }) { Text("Tambah tugas", color = GroupPurple) }
             }
             if (selected.tasks.any { it.result.isNotBlank() }) {
                 TextButton(
-                    enabled = !consolidating && managerAccount?.apiKey?.isNotBlank() == true && managerAccount.provider == "Claude",
+                    enabled = !consolidating && managerAccount?.apiKey?.isNotBlank() == true && managerAccount?.provider == "Claude",
                     onClick = {
                         val manager = managerAccount
                         if (manager != null) {
@@ -393,9 +393,15 @@ fun GroupsScreen(
         },
         confirmButton = {
             TextButton(enabled = taskTitle.isNotBlank(), onClick = {
-                val assignee = if (taskAssignee == "auto" && selected.members.isNotEmpty())
-                    selected.members.filter { it.accountId != selected.managerId }.ifEmpty { selected.members }.first().accountId
-                else taskAssignee
+                val assignee = if (taskAssignee == "auto" && selected.members.isNotEmpty()) {
+                    val candidates = selected.members.mapNotNull { member ->
+                        accounts.firstOrNull { it.id == member.accountId && it.enabled }
+                    }
+                    val apiReady = candidates.filter { it.provider == "Claude" && it.apiKey.isNotBlank() }
+                    val pool = apiReady.ifEmpty { candidates }
+                    pool.minByOrNull { account -> selected.tasks.count { it.assigneeId == account.id } }?.id
+                        ?: selected.members.first().accountId
+                } else taskAssignee
                 val task = GroupTask(title = taskTitle.trim(), description = taskDescription.trim(), assigneeId = assignee, skillId = taskSkillId)
                 val updated = selected.copy(tasks = selected.tasks + task,
                     messages = selected.messages + GroupMessage(senderName = "MasKun",
