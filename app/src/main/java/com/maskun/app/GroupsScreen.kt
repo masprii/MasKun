@@ -51,6 +51,7 @@ fun GroupsScreen(
     var taskSkillId by remember { mutableStateOf("") }
     var chatText by remember { mutableStateOf("") }
     var runningTaskId by remember { mutableStateOf<String?>(null) }
+    var consolidating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun save(next: List<WorkGroup>) {
@@ -99,6 +100,35 @@ fun GroupsScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Tugas proyek", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { taskTitle = ""; taskDescription = ""; taskAssignee = "auto"; taskSkillId = ""; showTask = true }) { Text("Tambah tugas", color = GroupPurple) }
+            }
+            if (selected.tasks.any { it.result.isNotBlank() }) {
+                TextButton(
+                    enabled = !consolidating && managerAccount?.apiKey?.isNotBlank() == true && managerAccount.provider == "Claude",
+                    onClick = {
+                        val manager = managerAccount
+                        if (manager != null) {
+                            consolidating = true
+                            scope.launch {
+                                try {
+                                    val resultText = selected.tasks.filter { it.result.isNotBlank() }
+                                        .joinToString("\\n\\n") { "Tugas: " + it.title + "\\nHasil: " + it.result }
+                                    val prompt = "Anda adalah Manager proyek MasKun. Tujuan proyek: " + selected.goal +
+                                        ". Evaluasi hasil anggota, temukan konflik atau kekurangan, lalu susun satu hasil akhir terpadu dengan kesimpulan dan rekomendasi.\\n\\n" + resultText
+                                    val answer = withContext(Dispatchers.IO) { AiApiClient.generate(manager, prompt) }
+                                    val latest = groups.firstOrNull { it.id == selected.id } ?: selected
+                                    val updated = latest.copy(messages = latest.messages + GroupMessage(
+                                        senderId = manager.id, senderName = manager.label + " • Manager", text = answer, kind = "final"))
+                                    save(groups.map { if (it.id == selected.id) updated else it })
+                                } catch (e: Exception) {
+                                    val latest = groups.firstOrNull { it.id == selected.id } ?: selected
+                                    val updated = latest.copy(messages = latest.messages + GroupMessage(
+                                        senderName = "MasKun", text = "Penggabungan hasil gagal: " + (e.message ?: "kesalahan API"), kind = "system"))
+                                    save(groups.map { if (it.id == selected.id) updated else it })
+                                } finally { consolidating = false }
+                            }
+                        }
+                    }
+                ) { Text(if (consolidating) "Manager sedang mengevaluasi…" else "Manager: Evaluasi & gabungkan hasil", color = GroupPurple) }
             }
             if (selected.tasks.isNotEmpty()) {
                 LazyColumn(Modifier.heightIn(max = 180.dp).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
