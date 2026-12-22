@@ -163,11 +163,11 @@ private fun HomeScreen(
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ModeCard("Tanpa VPS", "Proses lokal di perangkat", mode == "Lokal", Modifier.weight(1f)) { onMode("Lokal") }
-                    ModeCard("Dengan VPS", "Terhubung ke server", mode == "VPS", Modifier.weight(1f)) { onMode("VPS") }
+                    ModeCard("Dengan VPS", "Mode backend jarak jauh", mode == "VPS", Modifier.weight(1f)) { onMode("VPS") }
                 }
                 if (mode == "VPS") {
                     Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = onVps) { Text("Atur koneksi VPS", color = Purple) }
+                    TextButton(onClick = onVps) { Text("Atur konfigurasi VPS", color = Purple) }
                 }
                 Spacer(Modifier.height(22.dp))
                 Text("Ringkasan", color = Color.White, fontWeight = FontWeight.SemiBold)
