@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,7 +98,7 @@ fun AccountsScreen(
                             }
                             if (account.proxyEnabled) Text("Proxy: ${account.proxyType} • ${account.proxyHost}:${account.proxyPort}",
                                 color = Color(0xFFAAA8BD), fontSize = 11.sp)
-                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                                 if (account.provider == "Claude" && account.apiKey.isNotBlank()) {
                                     TextButton(enabled = testingAccountId != account.id, onClick = {
                                         testingAccountId = account.id
