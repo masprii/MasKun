@@ -53,8 +53,10 @@ private fun MasKunApp() {
     val accountStore = remember(context) { AccountStore(context) }
     val browserProfileStore = remember(context) { BrowserProfileStore(context) }
     val groupStore = remember(context) { GroupStore(context) }
+    val skillStore = remember(context) { SkillStore(context) }
     var accounts by remember { mutableStateOf(accountStore.load()) }
     var groups by remember { mutableStateOf(groupStore.load()) }
+    var skills by remember { mutableStateOf(skillStore.load()) }
     var page by remember { mutableStateOf(Page.HOME) }
     var mode by remember { mutableStateOf("Lokal") }
     var showVpsForm by remember { mutableStateOf(false) }
@@ -114,7 +116,7 @@ private fun MasKunApp() {
                     }, onDeleteAccount = { accountId -> browserProfileStore.release(accountId) })
                     Page.GROUPS -> GroupsScreen(groupStore, accounts, groups, onGroupsChange = { groups = it })
                     Page.STORE -> PlaceholderScreen("Toko", "Ruang untuk integrasi dan konektor yang akan datang.", Icons.Default.Store)
-                    Page.SKILLS -> PlaceholderScreen("Skill", "Kelola instruksi dan kemampuan kerja AI.", Icons.Default.AutoAwesome)
+                    Page.SKILLS -> SkillsScreen(skillStore, skills, onSkillsChange = { skills = it })
                     Page.PROFILE -> ProfileScreen(mode, onMode = { mode = it }, onVps = { showVpsForm = true })
                 }
             }
