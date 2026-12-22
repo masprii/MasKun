@@ -167,11 +167,38 @@ fun GroupsScreen(
             Row(Modifier.fillMaxWidth().background(GroupSurface).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(value = chatText, onValueChange = { chatText = it }, modifier = Modifier.weight(1f),
                     placeholder = { Text("Tulis pesan grup…", color = GroupMuted) }, maxLines = 3)
-                IconButton(onClick = if (chatText.isNotBlank()) ({
-                    val updated = selected.copy(messages = selected.messages + GroupMessage(text = chatText.trim()))
-                    save(groups.map { if (it.id == selected.id) updated else it })
-                    chatText = ""
-                }) else ({}) ) { Icon(Icons.Default.Send, null, tint = GroupPurple) }
+                IconButton(onClick = {
+                    if (chatText.isNotBlank()) {
+                        val userText = chatText.trim()
+                        val withUser = selected.copy(messages = selected.messages + GroupMessage(text = userText))
+                        save(groups.map { if (it.id == selected.id) withUser else it })
+                        chatText = ""
+                        if (selected.discussionEnabled) {
+                            val manager = managerAccount
+                            if (manager != null && manager.apiKey.isNotBlank() && manager.provider == "Claude") {
+                                scope.launch {
+                                    try {
+                                        val prompt = "Anda adalah Manager AI dalam grup ${selected.name}. Tujuan: ${selected.goal}. Jawab pesan pengguna sebagai anggota tim. Jika perlu, arahkan pembagian tugas kepada anggota. Pesan pengguna: " + userText
+                                        val answer = withContext(Dispatchers.IO) { AiApiClient.generate(manager, prompt) }
+                                        val latest = groups.firstOrNull { it.id == selected.id } ?: withUser
+                                        val replied = latest.copy(messages = latest.messages + GroupMessage(
+                                            senderId = manager.id, senderName = manager.label, text = answer, kind = "chat"))
+                                        save(groups.map { if (it.id == selected.id) replied else it })
+                                    } catch (e: Exception) {
+                                        val latest = groups.firstOrNull { it.id == selected.id } ?: withUser
+                                        val notice = latest.copy(messages = latest.messages + GroupMessage(
+                                            senderName = "MasKun", text = "Diskusi AI belum berhasil: ${e.message ?: "periksa koneksi dan API key"}.", kind = "system"))
+                                        save(groups.map { if (it.id == selected.id) notice else it })
+                                    }
+                                }
+                            } else {
+                                val notice = withUser.copy(messages = withUser.messages + GroupMessage(
+                                    senderName = "MasKun", text = "Diskusi AI aktif, tetapi Manager membutuhkan akun Claude dengan API key resmi. Akun Muse saat ini hanya tersedia melalui browser.", kind = "system"))
+                                save(groups.map { if (it.id == selected.id) notice else it })
+                            }
+                        }
+                    }
+                }) { Icon(Icons.Default.Send, null, tint = GroupPurple) }
             }
         }
     } else {
