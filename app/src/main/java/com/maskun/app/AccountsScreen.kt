@@ -125,7 +125,7 @@ fun AccountsScreen(
                         FilterChip(selected = provider == "Claude", onClick = { provider = "Claude" }, label = { Text("Claude") })
                     }
                     OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Nama akun") }, singleLine = true)
-                    OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("API key (opsional)") },
+                    OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text(if (provider == "Claude") "Claude API key (opsional)" else "API key (tidak dipakai untuk browser)") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation())
                     HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
