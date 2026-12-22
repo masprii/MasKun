@@ -127,6 +127,10 @@ fun AccountsScreen(
                     OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Nama akun") }, singleLine = true)
                     OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text(if (provider == "Claude") "Claude API key (opsional)" else "API key (tidak dipakai untuk browser)") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    if (provider == "Claude") Text(
+                        "Eksekusi tugas grup membutuhkan Developer API key dari Claude Console. Login browser claude.ai tidak menggantikan API key.",
+                        color = Color(0xFFAAA8BD), fontSize = 10.sp
+                    )
                     HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
