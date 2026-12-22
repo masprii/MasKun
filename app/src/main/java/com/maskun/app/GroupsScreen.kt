@@ -1,0 +1,286 @@
+package com.maskun.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.UUID
+
+private val GroupPurple = Color(0xFF9B7BFF)
+private val GroupSurface = Color(0xFF1B1B2A)
+private val GroupMuted = Color(0xFFAAA8BD)
+
+@Composable
+fun GroupsScreen(
+    store: GroupStore,
+    accounts: List<AiAccount>,
+    groups: List<WorkGroup>,
+    onGroupsChange: (List<WorkGroup>) -> Unit
+) {
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var showCreate by remember { mutableStateOf(false) }
+    var showTask by remember { mutableStateOf(false) }
+    var groupName by remember { mutableStateOf("") }
+    var groupGoal by remember { mutableStateOf("") }
+    var draftMembers by remember { mutableStateOf(setOf<String>()) }
+    var managerId by remember { mutableStateOf("auto") }
+    var autoAssign by remember { mutableStateOf(true) }
+    var discussion by remember { mutableStateOf(true) }
+    var approval by remember { mutableStateOf(true) }
+    var taskTitle by remember { mutableStateOf("") }
+    var taskDescription by remember { mutableStateOf("") }
+    var taskAssignee by remember { mutableStateOf("auto") }
+    var chatText by remember { mutableStateOf("") }
+
+    fun save(next: List<WorkGroup>) {
+        onGroupsChange(next)
+        store.save(next)
+    }
+    val selected = groups.firstOrNull { it.id == selectedId }
+
+    if (selected != null) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { selectedId = null }) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+                Column(Modifier.weight(1f)) {
+                    Text(selected.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("${selected.members.size} anggota • ${selected.tasks.size} tugas", color = GroupMuted, fontSize = 11.sp)
+                }
+                IconButton(onClick = {
+                    val updated = selected.copy(messages = selected.messages + GroupMessage(
+                        senderName = "MasKun", text = "Pengaturan grup: Manager ${if (selected.managerId == "auto") "Otomatis" else "Manual"} • Pembagian tugas ${if (selected.autoAssign) "Otomatis" else "Manual"}"
+                    ))
+                    save(groups.map { if (it.id == selected.id) updated else it })
+                }) { Icon(Icons.Default.MoreVert, null, tint = GroupMuted) }
+            }
+            Card(Modifier.fillMaxWidth().padding(horizontal = 14.dp), colors = CardDefaults.cardColors(containerColor = GroupSurface)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Tujuan proyek", color = GroupPurple, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(selected.goal.ifBlank { "Belum ada deskripsi tujuan." }, color = Color.White, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Manager: " + if (selected.managerId == "auto") "Otomatis" else accounts.firstOrNull { it.id == selected.managerId }?.label.orEmpty(),
+                        color = GroupMuted, fontSize = 11.sp)
+                    Text("Diskusi AI: ${if (selected.discussionEnabled) "Aktif" else "Nonaktif"} • Persetujuan: ${if (selected.approvalRequired) "Wajib" else "Opsional"}",
+                        color = GroupMuted, fontSize = 11.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Tugas proyek", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { taskTitle = ""; taskDescription = ""; taskAssignee = "auto"; showTask = true }) { Text("Tambah tugas", color = GroupPurple) }
+            }
+            if (selected.tasks.isNotEmpty()) {
+                LazyColumn(Modifier.heightIn(max = 180.dp).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(selected.tasks, key = { it.id }) { task ->
+                        Card(colors = CardDefaults.cardColors(containerColor = GroupSurface)) {
+                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(task.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text("${accounts.firstOrNull { it.id == task.assigneeId }?.label ?: if (task.assigneeId == "auto") "Belum ditentukan" else "Anggota"} • ${task.status}",
+                                        color = GroupMuted, fontSize = 10.sp)
+                                }
+                                if (task.status != "Selesai") TextButton(onClick = {
+                                    val changed = task.copy(status = "Selesai")
+                                    val updated = selected.copy(tasks = selected.tasks.map { if (it.id == task.id) changed else it },
+                                        messages = selected.messages + GroupMessage(senderName = "MasKun", text = "Status tugas '${task.title}' diubah menjadi Selesai.", kind = "system"))
+                                    save(groups.map { if (it.id == selected.id) updated else it })
+                                }) { Text("Selesai", color = GroupPurple, fontSize = 11.sp) }
+                            }
+                        }
+                    }
+                }
+            }
+            Text("Percakapan grup", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 6.dp))
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(selected.messages, key = { it.id }) { message ->
+                    val mine = message.senderId == "user"
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+                        Column(Modifier.widthIn(max = 300.dp).background(
+                            if (mine) Color(0xFF493A70) else GroupSurface, RoundedCornerShape(14.dp)
+                        ).padding(10.dp)) {
+                            Text(message.senderName, color = if (mine) Color(0xFFD7C9FF) else GroupPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(message.text, color = Color.White, fontSize = 13.sp)
+                        }
+                    }
+                }
+                if (selected.messages.isEmpty()) item {
+                    Text("Percakapan dimulai di sini. Tambahkan tugas atau kirim catatan untuk anggota grup.",
+                        color = GroupMuted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                }
+            }
+            Row(Modifier.fillMaxWidth().background(GroupSurface).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(value = chatText, onValueChange = { chatText = it }, modifier = Modifier.weight(1f),
+                    placeholder = { Text("Tulis pesan grup…", color = GroupMuted) }, maxLines = 3)
+                IconButton(onClick = if (chatText.isNotBlank()) ({
+                    val updated = selected.copy(messages = selected.messages + GroupMessage(text = chatText.trim()))
+                    save(groups.map { if (it.id == selected.id) updated else it })
+                    chatText = ""
+                }) else ({}) ) { Icon(Icons.Default.Send, null, tint = GroupPurple) }
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Grup Kerja", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Ruang kolaborasi dan pembagian tugas AI", color = GroupMuted, fontSize = 13.sp)
+                }
+                Button(onClick = {
+                    groupName = ""; groupGoal = ""; draftMembers = emptySet(); managerId = "auto"
+                    autoAssign = true; discussion = true; approval = true; showCreate = true
+                }) { Icon(Icons.Default.Add, null); Text("Buat") }
+            }
+            if (groups.isEmpty()) {
+                Column(Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(Icons.Default.Groups, null, tint = GroupPurple, modifier = Modifier.size(54.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text("Belum ada grup kerja", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Buat proyek, pilih anggota AI, tentukan Manager, lalu bagi tugas dalam satu ruang percakapan.",
+                        color = GroupMuted, fontSize = 12.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { showCreate = true }) { Text("Buat grup pertama") }
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(groups, key = { it.id }) { group ->
+                        Card(onClick = { selectedId = group.id }, colors = CardDefaults.cardColors(containerColor = GroupSurface),
+                            shape = RoundedCornerShape(16.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(15.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Groups, null, tint = GroupPurple)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(group.name, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                    Text("${group.tasks.count { it.status == "Selesai" }}/${group.tasks.size}", color = GroupPurple, fontSize = 11.sp)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(group.goal.ifBlank { "Belum ada tujuan proyek" }, color = GroupMuted, fontSize = 12.sp, maxLines = 2)
+                                Spacer(Modifier.height(8.dp))
+                                Text("${group.members.size} anggota • ${group.tasks.size} tugas • ${group.messages.size} pesan",
+                                    color = GroupMuted, fontSize = 11.sp)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { save(groups.filterNot { it.id == group.id }) }) { Text("Hapus", color = Color(0xFFFF8A8A)) }
+                                    TextButton(onClick = { selectedId = group.id }) { Text("Buka grup", color = GroupPurple) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreate) AlertDialog(
+        onDismissRequest = { showCreate = false },
+        title = { Text("Buat grup kerja") },
+        text = {
+            Column(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.rememberScrollState().let { scroll ->
+                    Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(groupName, { groupName = it }, label = { Text("Nama grup / proyek") }, singleLine = true)
+                        OutlinedTextField(groupGoal, { groupGoal = it }, label = { Text("Tujuan dan konteks proyek") }, minLines = 2)
+                        Text("Anggota AI", fontWeight = FontWeight.SemiBold)
+                        accounts.forEach { account ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = account.id in draftMembers, onCheckedChange = { checked ->
+                                    draftMembers = if (checked) draftMembers + account.id else draftMembers - account.id
+                                })
+                                Column(Modifier.weight(1f)) {
+                                    Text(account.label, fontSize = 13.sp)
+                                    Text(account.provider, color = GroupMuted, fontSize = 10.sp)
+                                }
+                                var role by remember(account.id) { mutableStateOf("Anggota") }
+                                TextButton(onClick = { role = if (role == "Anggota") "Peneliti" else if (role == "Peneliti") "Penulis" else "Anggota" }) {
+                                    Text(role, fontSize = 10.sp, color = GroupPurple)
+                                }
+                            }
+                        }
+                        Text("Manager", fontWeight = FontWeight.SemiBold)
+                        var managerExpanded by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { managerExpanded = true }) {
+                                Text(if (managerId == "auto") "Otomatis memilih Manager" else accounts.firstOrNull { it.id == managerId }?.label ?: "Pilih Manager")
+                            }
+                            DropdownMenu(expanded = managerExpanded, onDismissRequest = { managerExpanded = false }) {
+                                DropdownMenuItem(text = { Text("Otomatis") }, onClick = { managerId = "auto"; managerExpanded = false })
+                                accounts.filter { it.id in draftMembers }.forEach { a ->
+                                    DropdownMenuItem(text = { Text(a.label) }, onClick = { managerId = a.id; managerExpanded = false })
+                                }
+                            }
+                        }
+                        SettingSwitch("Pembagian tugas otomatis", autoAssign) { autoAssign = it }
+                        SettingSwitch("Diskusi antar-AI", discussion) { discussion = it }
+                        SettingSwitch("Persetujuan pengguna sebelum eksekusi", approval) { approval = it }
+                        Text("Peran anggota dapat disesuaikan setelah grup dibuat.", color = GroupMuted, fontSize = 10.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = groupName.isNotBlank() && draftMembers.isNotEmpty(), onClick = {
+                val members = draftMembers.map { GroupMember(it) }
+                val initial = WorkGroup(name = groupName.trim(), goal = groupGoal.trim(), managerId = managerId,
+                    autoAssign = autoAssign, discussionEnabled = discussion, approvalRequired = approval,
+                    members = members, messages = listOf(GroupMessage(senderName = "MasKun",
+                        text = "Grup dibuat. Tambahkan tugas untuk memulai proyek.", kind = "system")))
+                save(groups + initial); selectedId = initial.id; showCreate = false
+            }) { Text("Buat grup") }
+        },
+        dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Batal") } }
+    )
+
+    if (showTask && selected != null) AlertDialog(
+        onDismissRequest = { showTask = false },
+        title = { Text("Tambah tugas") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(taskTitle, { taskTitle = it }, label = { Text("Judul tugas") }, singleLine = true)
+                OutlinedTextField(taskDescription, { taskDescription = it }, label = { Text("Instruksi / detail") }, minLines = 2)
+                var expanded by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(onClick = { expanded = true }) {
+                        Text(if (taskAssignee == "auto") "Penugasan otomatis" else accounts.firstOrNull { it.id == taskAssignee }?.label ?: "Pilih anggota")
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        DropdownMenuItem(text = { Text("Otomatis") }, onClick = { taskAssignee = "auto"; expanded = false })
+                        selected.members.forEach { member ->
+                            val account = accounts.firstOrNull { it.id == member.accountId }
+                            if (account != null) DropdownMenuItem(text = { Text(account.label) }, onClick = { taskAssignee = account.id; expanded = false })
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = taskTitle.isNotBlank(), onClick = {
+                val assignee = if (taskAssignee == "auto" && selected.members.isNotEmpty())
+                    selected.members.filter { it.accountId != selected.managerId }.ifEmpty { selected.members }.first().accountId
+                else taskAssignee
+                val task = GroupTask(title = taskTitle.trim(), description = taskDescription.trim(), assigneeId = assignee)
+                val updated = selected.copy(tasks = selected.tasks + task,
+                    messages = selected.messages + GroupMessage(senderName = "MasKun",
+                        text = "Tugas baru: ${task.title}. Penanggung jawab: ${accounts.firstOrNull { it.id == assignee }?.label ?: "belum ditentukan"}.", kind = "task"))
+                save(groups.map { if (it.id == selected.id) updated else it }); showTask = false
+            }) { Text("Tambah") }
+        },
+        dismissButton = { TextButton(onClick = { showTask = false }) { Text("Batal") } }
+    )
+}
+
+@Composable
+private fun SettingSwitch(title: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChecked)
+    }
+}
