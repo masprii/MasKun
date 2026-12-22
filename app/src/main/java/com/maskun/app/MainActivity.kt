@@ -115,7 +115,7 @@ private fun MasKunApp() {
                         if (!opened) android.widget.Toast.makeText(context, "Maksimal 8 profil browser terpisah. Hapus profil akun yang tidak digunakan.", android.widget.Toast.LENGTH_LONG).show()
                     }, onDeleteAccount = { accountId -> browserProfileStore.release(accountId) })
                     Page.GROUPS -> GroupsScreen(groupStore, accounts, groups, onGroupsChange = { groups = it })
-                    Page.STORE -> PlaceholderScreen("Toko", "Ruang untuk integrasi dan konektor yang akan datang.", Icons.Default.Store)
+                    Page.STORE -> StoreScreen(onManageAccounts = { page = Page.ACCOUNTS }, onVpsSettings = { showVpsForm = true })
                     Page.SKILLS -> SkillsScreen(skillStore, skills, onSkillsChange = { skills = it })
                     Page.PROFILE -> ProfileScreen(mode, onMode = { mode = it }, onVps = { showVpsForm = true })
                 }
