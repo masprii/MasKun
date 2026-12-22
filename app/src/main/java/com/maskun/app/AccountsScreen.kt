@@ -26,6 +26,7 @@ fun AccountsScreen(
     accounts: List<AiAccount>,
     onAccountsChange: (List<AiAccount>) -> Unit,
     onOpenBrowser: (AiAccount) -> Unit,
+    onResetBrowser: (String) -> Unit,
     onDeleteAccount: (String) -> Unit
 ) {
     var showEditor by remember { mutableStateOf(false) }
@@ -90,6 +91,7 @@ fun AccountsScreen(
                                 color = Color(0xFFAAA8BD), fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                                 TextButton(onClick = { onOpenBrowser(account) }) { Text("Login Browser") }
+                                TextButton(onClick = { onResetBrowser(account.id) }) { Text("Reset sesi") }
                                 TextButton(onClick = {
                                     editing = account; provider = account.provider; label = account.label
                                     key = account.apiKey; proxyEnabled = account.proxyEnabled; proxyType = account.proxyType
