@@ -14,7 +14,7 @@ The workflow uses JDK 17, Gradle 8.13, Android SDK 36, and builds `assembleDebug
 
 ## Implemented
 
-- [x] MasKun dark purple UI and six navigation destinations
+- [x] MasKun dark UI with four navigation destinations: Beranda, Akun, Grup, Atur
 - [x] Local/VPS mode selection with locally persisted VPS configuration
 - [x] Account management for Muse and Claude
 - [x] Encrypted API keys and proxy credentials using Android Keystore AES/GCM
@@ -30,7 +30,8 @@ The workflow uses JDK 17, Gradle 8.13, Android SDK 36, and builds `assembleDebug
 - [x] User approval prompt before running a group task
 - [x] Claude Developer API task execution and Manager result consolidation
 - [x] Reusable Skills: create, edit, enable/disable, delete, and apply to tasks
-- [x] Integration catalog for available MasKun capabilities
+- [x] Consolidated Atur screen for theme accents, VPS, proxy/network, browser security, and app information
+- [x] Skill management moved under Atur rather than a bottom navigation destination
 
 ## Important integration boundaries
 
