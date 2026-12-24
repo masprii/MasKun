@@ -29,10 +29,32 @@ jobs:
           packages: 'platform-tools'
       - name: Install Android platform
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+      - name: Prepare persistent signing key
+        env:
+          MASKUN_KEYSTORE_BASE64: ${{ secrets.MASKUN_KEYSTORE_BASE64 }}
+          MASKUN_STORE_PASSWORD: ${{ secrets.MASKUN_STORE_PASSWORD }}
+          MASKUN_KEY_ALIAS: ${{ secrets.MASKUN_KEY_ALIAS }}
+          MASKUN_KEY_PASSWORD: ${{ secrets.MASKUN_KEY_PASSWORD }}
+        run: |
+          test -n "$MASKUN_KEYSTORE_BASE64" || (echo "Missing MASKUN_KEYSTORE_BASE64 repository secret" && exit 1)
+          test -n "$MASKUN_STORE_PASSWORD" || (echo "Missing MASKUN_STORE_PASSWORD repository secret" && exit 1)
+          test -n "$MASKUN_KEY_ALIAS" || (echo "Missing MASKUN_KEY_ALIAS repository secret" && exit 1)
+          test -n "$MASKUN_KEY_PASSWORD" || (echo "Missing MASKUN_KEY_PASSWORD repository secret" && exit 1)
+          echo "$MASKUN_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/maskun-release.jks"
+          echo "MASKUN_KEYSTORE_FILE=$RUNNER_TEMP/maskun-release.jks" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        env:
+          MASKUN_STORE_PASSWORD: ${{ secrets.MASKUN_STORE_PASSWORD }}
+          MASKUN_KEY_ALIAS: ${{ secrets.MASKUN_KEY_ALIAS }}
+          MASKUN_KEY_PASSWORD: ${{ secrets.MASKUN_KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease -PVERSION_CODE=${{ github.run_number }}
+      - name: Verify APK signature
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          apksigner verify --verbose "$APK"
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: MasKun-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: MasKun-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
