@@ -73,6 +73,16 @@ private fun MasKunApp() {
         settings = settings.copy(mode = value)
         settingsStore.save(settings)
     }
+    fun updateTheme(value: String) {
+        settings = settings.copy(theme = value)
+        Accent.value = when (value) {
+            "Biru" -> Color(0xFF64B5F6)
+            "Hijau" -> Color(0xFF69C99A)
+            else -> Color(0xFF9B7BFF)
+        }
+        settingsStore.save(settings)
+    }
+    SideEffect { updateTheme(settings.theme) }
 
     MaterialTheme(colorScheme = darkColorScheme(
         background = Bg, surface = Surface, primary = Purple,
@@ -132,9 +142,11 @@ private fun MasKunApp() {
                         android.widget.Toast.makeText(context, "Sesi browser akan dihapus saat akun dibuka kembali.", android.widget.Toast.LENGTH_LONG).show()
                     }, onDeleteAccount = { accountId -> browserProfileStore.release(accountId) })
                     Page.GROUPS -> GroupsScreen(groupStore, accounts, groups, skills, onGroupsChange = { groups = it })
-                    Page.STORE -> StoreScreen(onManageAccounts = { page = Page.ACCOUNTS }, onVpsSettings = { showVpsForm = true })
-                    Page.SKILLS -> SkillsScreen(skillStore, skills, onSkillsChange = { skills = it })
-                    Page.PROFILE -> ProfileScreen(mode, settings, onMode = { updateMode(it) }, onVps = { showVpsForm = true })
+                    Page.ATUR -> if (showSkillManager) SkillsScreen(skillStore, skills, onSkillsChange = { skills = it })
+                    else SettingsScreen(mode, settings, onMode = { updateMode(it) }, onVps = { showVpsForm = true },
+                        onAccounts = { page = Page.ACCOUNTS }, onTheme = { updateTheme(it) }, onSkills = { showSkillManager = true },
+                        proxySupported = runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) }.getOrDefault(false),
+                        webViewVersion = runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.versionName ?: "Tidak terdeteksi" }.getOrDefault("Tidak dapat dibaca"))
                 }
             }
         }
