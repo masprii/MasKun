@@ -148,11 +148,22 @@ private fun MasKunApp() {
                         android.widget.Toast.makeText(context, "Sesi browser akan dihapus saat akun dibuka kembali.", android.widget.Toast.LENGTH_LONG).show()
                     }, onDeleteAccount = { accountId -> browserProfileStore.release(accountId) })
                     Page.GROUPS -> GroupsScreen(groupStore, accounts, groups, skills, onGroupsChange = { groups = it })
-                    Page.ATUR -> if (showSkillManager) SkillsScreen(skillStore, skills, onSkillsChange = { skills = it })
-                    else SettingsScreen(mode, settings, onMode = { updateMode(it) }, onVps = { showVpsForm = true },
-                        onAccounts = { page = Page.ACCOUNTS }, onTheme = { updateTheme(it) }, onSkills = { showSkillManager = true },
+                    Page.ATUR -> if (showSkillManager) {
+                        Column(Modifier.fillMaxSize()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { showSkillManager = false }) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+                                Text("Kembali ke Atur", color = Color.White)
+                            }
+                            SkillsScreen(skillStore, skills, onSkillsChange = { skills = it })
+                        }
+                    } else SettingsScreen(
+                        mode = mode, settings = settings,
                         proxySupported = runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) }.getOrDefault(false),
-                        webViewVersion = runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.versionName ?: "Tidak terdeteksi" }.getOrDefault("Tidak dapat dibaca"))
+                        webViewVersion = runCatching { WebViewCompat.getCurrentWebViewPackage(context)?.versionName ?: "Tidak terdeteksi" }.getOrDefault("Tidak dapat dibaca"),
+                        onMode = { updateMode(it) }, onVps = { showVpsForm = true },
+                        onAccounts = { page = Page.ACCOUNTS }, onTheme = { updateTheme(it) },
+                        onSkills = { showSkillManager = true }
+                    )
                 }
             }
         }
