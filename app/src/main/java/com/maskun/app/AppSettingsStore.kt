@@ -17,7 +17,8 @@ data class AppSettings(
     val vpsHost: String = "",
     val backendUrl: String = "",
     val backendPort: String = "8000",
-    val apiToken: String = ""
+    val apiToken: String = "",
+    val theme: String = "Ungu"
 )
 
 class AppSettingsStore(context: Context) {
@@ -31,7 +32,8 @@ class AppSettingsStore(context: Context) {
             vpsHost = prefs.getString("vps_host", "") ?: "",
             backendUrl = prefs.getString("backend_url", "") ?: "",
             backendPort = prefs.getString("backend_port", "8000") ?: "8000",
-            apiToken = decrypt(prefs.getString("api_token", "") ?: "")
+            apiToken = decrypt(prefs.getString("api_token", "") ?: ""),
+            theme = prefs.getString("theme", "Ungu") ?: "Ungu"
         )
     }.getOrDefault(AppSettings())
 
@@ -42,6 +44,7 @@ class AppSettingsStore(context: Context) {
             .putString("vps_host", settings.vpsHost)
             .putString("backend_url", settings.backendUrl)
             .putString("backend_port", settings.backendPort)
+            .putString("theme", settings.theme)
             .putString("api_token", if (settings.apiToken.isBlank()) "" else encrypt(settings.apiToken))
             .apply()
     }
