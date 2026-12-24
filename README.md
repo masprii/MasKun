@@ -43,3 +43,18 @@ The workflow uses JDK 17, Gradle 8.13, Android SDK 36, and builds `assembleDebug
 ## Security
 
 Do not commit API tokens, proxy credentials, or server secrets. API keys and proxy credentials are encrypted at rest with Android Keystore. Use official provider APIs and supported authentication methods; do not scrape or automate consumer-account sessions contrary to provider terms.
+
+
+## Persistent Android signing key
+
+Signed release APKs use a persistent private keystore supplied through GitHub Actions repository secrets. Never commit the `.jks` file or passwords.
+
+Required repository secrets:
+- `MASKUN_KEYSTORE_BASE64`: base64 contents of the private keystore file
+- `MASKUN_STORE_PASSWORD`: keystore password
+- `MASKUN_KEY_ALIAS`: `maskun-release`
+- `MASKUN_KEY_PASSWORD`: private-key password
+
+The workflow increments `versionCode` using the GitHub Actions run number and verifies the APK signature before uploading `MasKun-release-apk`.
+
+**Important:** the first APK signed with this permanent key cannot update an already-installed APK signed with a different temporary/debug key. Uninstall the old app once when switching to the first permanent-key APK. Subsequent APKs signed with this same keystore and the same application ID can be installed as updates without uninstalling. Back up the keystore and passwords securely; losing them prevents future in-place updates signed as this app.
