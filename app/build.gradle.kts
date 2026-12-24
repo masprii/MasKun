@@ -12,8 +12,25 @@ android {
         applicationId = "com.maskun.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 1
+        versionName = "0.2.$versionCode"
+    }
+
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("MASKUN_KEYSTORE_FILE")
+            storeFile = keystorePath?.let { file(it) }
+            storePassword = System.getenv("MASKUN_STORE_PASSWORD")
+            keyAlias = System.getenv("MASKUN_KEY_ALIAS")
+            keyPassword = System.getenv("MASKUN_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures { compose = true }
