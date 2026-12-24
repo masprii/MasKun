@@ -82,7 +82,13 @@ private fun MasKunApp() {
         }
         settingsStore.save(settings)
     }
-    SideEffect { updateTheme(settings.theme) }
+    SideEffect {
+        Accent.value = when (settings.theme) {
+            "Biru" -> Color(0xFF64B5F6)
+            "Hijau" -> Color(0xFF69C99A)
+            else -> Color(0xFF9B7BFF)
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         background = Bg, surface = Surface, primary = Purple,
