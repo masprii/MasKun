@@ -28,7 +28,8 @@ import androidx.webkit.WebViewFeature
 
 private val Bg = Color(0xFF10101A)
 private val Surface = Color(0xFF1B1B2A)
-private val Purple = Color(0xFF9B7BFF)
+private val Accent = mutableStateOf(Color(0xFF9B7BFF))
+private val Purple: Color get() = Accent.value
 private val Muted = Color(0xFFAAA8BD)
 
 class MainActivity : ComponentActivity() {
@@ -42,9 +43,7 @@ private enum class Page(val label: String, val icon: ImageVector) {
     HOME("Beranda", Icons.Default.Home),
     ACCOUNTS("Akun", Icons.Default.Person),
     GROUPS("Grup", Icons.Default.Groups),
-    STORE("Toko", Icons.Default.Store),
-    SKILLS("Skill", Icons.Default.AutoAwesome),
-    PROFILE("Saya", Icons.Default.Settings)
+    ATUR("Atur", Icons.Default.Settings)
 }
 
 @Composable
@@ -59,6 +58,7 @@ private fun MasKunApp() {
     var groups by remember { mutableStateOf(groupStore.load()) }
     var skills by remember { mutableStateOf(skillStore.load()) }
     var page by remember { mutableStateOf(Page.HOME) }
+    var showSkillManager by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(settingsStore.load()) }
     var mode by remember { mutableStateOf(settings.mode) }
     var showVpsForm by remember { mutableStateOf(false) }
