@@ -17,7 +17,8 @@ data class AiAccount(
     val proxy: String, val enabled: Boolean,
     val proxyEnabled: Boolean = false, val proxyType: String = "HTTP",
     val proxyHost: String = "", val proxyPort: String = "",
-    val proxyUsername: String = "", val proxyPassword: String = ""
+    val proxyUsername: String = "", val proxyPassword: String = "",
+    val modelName: String = ""
 )
 
 class AccountStore(context: Context) {
@@ -36,7 +37,7 @@ class AccountStore(context: Context) {
                 o.optString("proxy_type", match?.groupValues?.get(1)?.ifBlank { "HTTP" }?.uppercase() ?: "HTTP"),
                 o.optString("proxy_host", match?.groupValues?.get(2)?.removeSurrounding("[", "]") ?: ""),
                 o.optString("proxy_port", match?.groupValues?.get(3) ?: ""),
-                auth.optString("username", ""), auth.optString("password", ""))
+                auth.optString("username", ""), auth.optString("password", ""), o.optString("model", ""))
         }.getOrNull() }
     }
     fun save(accounts: List<AiAccount>) {
@@ -47,7 +48,7 @@ class AccountStore(context: Context) {
             array.put(JSONObject().put("id", a.id).put("provider", a.provider).put("label", a.label)
                 .put("key", if (a.apiKey.isBlank()) "" else encrypt(a.apiKey)).put("proxy", "")
                 .put("enabled", a.enabled).put("proxy_enabled", a.proxyEnabled).put("proxy_type", a.proxyType)
-                .put("proxy_host", a.proxyHost).put("proxy_port", a.proxyPort).put("proxy_auth", auth))
+                .put("proxy_host", a.proxyHost).put("proxy_port", a.proxyPort).put("proxy_auth", auth).put("model", a.modelName))
         }
         prefs.edit().putString("items", array.toString()).apply()
     }
