@@ -32,7 +32,8 @@ fun GroupsScreen(
     accounts: List<AiAccount>,
     groups: List<WorkGroup>,
     skills: List<WorkSkill>,
-    onGroupsChange: (List<WorkGroup>) -> Unit
+    onGroupsChange: (List<WorkGroup>) -> Unit,
+    onOpenBrowser: (AiAccount) -> Unit
 ) {
     var selectedId by remember { mutableStateOf<String?>(null) }
     var showCreate by remember { mutableStateOf(false) }
@@ -62,8 +63,9 @@ fun GroupsScreen(
     val managerAccount = selected?.let { group ->
         if (group.managerId == "auto") {
             group.members.mapNotNull { member -> accounts.firstOrNull { it.id == member.accountId && it.enabled } }
-                .firstOrNull { AiApiClient.supportsApi(it) && it.apiKey.isNotBlank() }
-                ?: group.members.mapNotNull { member -> accounts.firstOrNull { it.id == member.accountId && it.enabled } }.firstOrNull()
+                .firstOrNull { AiExecutionRouter.route(it) == AiExecutionRoute.API }
+                ?: group.members.mapNotNull { member -> accounts.firstOrNull { it.id == member.accountId && it.enabled } }
+                    .firstOrNull { AiExecutionRouter.route(it) == AiExecutionRoute.BROWSER_ASSISTED }
         } else accounts.firstOrNull { it.id == group.managerId }
     }
 
@@ -148,36 +150,54 @@ fun GroupsScreen(
                                             val updated = selected.copy(messages = selected.messages + GroupMessage(
                                                 senderName = "MasKun", text = "Tugas belum dapat dijalankan: belum ada anggota AI yang tersedia.", kind = "system"))
                                             save(groups.map { if (it.id == selected.id) updated else it })
-                                        } else if (member.apiKey.isBlank()) {
-                                            val updated = selected.copy(messages = selected.messages + GroupMessage(
-                                                senderName = "MasKun", text = "Akun ${member.label} belum memiliki API key. Tambahkan API key resmi pada menu Akun untuk menjalankan tugas melalui API.", kind = "system"))
-                                            save(groups.map { if (it.id == selected.id) updated else it })
-                                        } else {
-                                            runningTaskId = task.id
-                                            val running = task.copy(status = "Berjalan", assigneeId = member.id)
-                                            val started = selected.copy(tasks = selected.tasks.map { if (it.id == task.id) running else it },
-                                                messages = selected.messages + GroupMessage(senderId = member.id, senderName = member.label,
-                                                    text = "Saya mulai mengerjakan: ${task.title}", kind = "task"))
-                                            save(groups.map { if (it.id == selected.id) started else it })
-                                            scope.launch {
-                                                try {
-                                                    val skill = skills.firstOrNull { it.id == task.skillId && it.enabled }
-                                                    val prompt = "Anda adalah anggota tim AI dalam proyek MasKun. Tujuan proyek: ${selected.goal}. Tugas: ${task.title}. Instruksi: ${task.description}. " + (skill?.let { "Skill: ${it.name}. Instruksi skill: ${it.instructions}. " } ?: "") + "Berikan hasil yang jelas, terstruktur, dan langsung menjawab tugas. Jika ada keterbatasan data, nyatakan secara jujur."
-                                                    val answer = withContext(Dispatchers.IO) { AiApiClient.generate(member, prompt) }
-                                                    val latest = groups.firstOrNull { it.id == selected.id } ?: started
-                                                    val done = latest.copy(tasks = latest.tasks.map { if (it.id == task.id) it.copy(status = "Selesai", result = answer) else it },
-                                                        messages = latest.messages + GroupMessage(senderId = member.id, senderName = member.label,
-                                                            text = answer, kind = "result"))
-                                                    save(groups.map { if (it.id == selected.id) done else it })
-                                                } catch (e: Exception) {
-                                                    val latest = groups.firstOrNull { it.id == selected.id } ?: started
-                                                    val failed = latest.copy(tasks = latest.tasks.map { if (it.id == task.id) it.copy(status = "Gagal") else it },
-                                                        messages = latest.messages + GroupMessage(senderName = "MasKun",
-                                                            text = "Tugas '${task.title}' gagal: ${e.message ?: "Kesalahan koneksi API"}. Periksa API key, koneksi internet, dan kuota akun.", kind = "system"))
-                                                    save(groups.map { if (it.id == selected.id) failed else it })
-                                                } finally {
-                                                    runningTaskId = null
+                                        } else when (AiExecutionRouter.route(member)) {
+                                            AiExecutionRoute.BROWSER_ASSISTED -> {
+                                                val skill = skills.firstOrNull { it.id == task.skillId && it.enabled }
+                                                val prompt = AiExecutionRouter.buildTaskPrompt(selected, task, skill)
+                                                val waiting = task.copy(status = "Menunggu browser", assigneeId = member.id)
+                                                val updated = selected.copy(
+                                                    tasks = selected.tasks.map { if (it.id == task.id) waiting else it },
+                                                    messages = selected.messages + GroupMessage(
+                                                        senderId = member.id, senderName = member.label,
+                                                        text = "Mode browser-assisted: sesi ${member.provider} dibuka. Salin prompt berikut ke percakapan AI, lalu masukkan hasilnya kembali ke grup.\n\nPROMPT:\n${prompt}",
+                                                        kind = "task"
+                                                    )
+                                                )
+                                                save(groups.map { if (it.id == selected.id) updated else it })
+                                                onOpenBrowser(member)
+                                            }
+                                            AiExecutionRoute.API -> {
+                                                runningTaskId = task.id
+                                                val running = task.copy(status = "Berjalan", assigneeId = member.id)
+                                                val started = selected.copy(tasks = selected.tasks.map { if (it.id == task.id) running else it },
+                                                    messages = selected.messages + GroupMessage(senderId = member.id, senderName = member.label,
+                                                        text = "Saya mulai mengerjakan: ${task.title}", kind = "task"))
+                                                save(groups.map { if (it.id == selected.id) started else it })
+                                                scope.launch {
+                                                    try {
+                                                        val skill = skills.firstOrNull { it.id == task.skillId && it.enabled }
+                                                        val prompt = AiExecutionRouter.buildTaskPrompt(selected, task, skill)
+                                                        val answer = withContext(Dispatchers.IO) { AiApiClient.generate(member, prompt) }
+                                                        val latest = groups.firstOrNull { it.id == selected.id } ?: started
+                                                        val done = latest.copy(tasks = latest.tasks.map { if (it.id == task.id) it.copy(status = "Selesai", result = answer) else it },
+                                                            messages = latest.messages + GroupMessage(senderId = member.id, senderName = member.label,
+                                                                text = answer, kind = "result"))
+                                                        save(groups.map { if (it.id == selected.id) done else it })
+                                                    } catch (e: Exception) {
+                                                        val latest = groups.firstOrNull { it.id == selected.id } ?: started
+                                                        val failed = latest.copy(tasks = latest.tasks.map { if (it.id == task.id) it.copy(status = "Gagal") else it },
+                                                            messages = latest.messages + GroupMessage(senderName = "MasKun",
+                                                                text = "Tugas '${task.title}' gagal: ${e.message ?: "Kesalahan koneksi API"}. Periksa API key, koneksi internet, dan kuota akun.", kind = "system"))
+                                                        save(groups.map { if (it.id == selected.id) failed else it })
+                                                    } finally { runningTaskId = null }
                                                 }
+                                            }
+                                            AiExecutionRoute.UNAVAILABLE -> {
+                                                val updated = selected.copy(messages = selected.messages + GroupMessage(
+                                                    senderName = "MasKun",
+                                                    text = "Akun ${member.label} belum memiliki jalur eksekusi yang tersedia. Isi API key provider yang didukung atau gunakan akun Muse/Claude melalui browser.",
+                                                    kind = "system"))
+                                                save(groups.map { if (it.id == selected.id) updated else it })
                                             }
                                         }
                                     }) { Text(if (runningTaskId == task.id) "Proses…" else if (selected.approvalRequired) "Setujui & jalankan" else "Jalankan", color = GroupPurple, fontSize = 10.sp) }
@@ -216,7 +236,15 @@ fun GroupsScreen(
                         chatText = ""
                         if (selected.discussionEnabled) {
                             val manager = managerAccount
-                            if (manager != null && manager.apiKey.isNotBlank() && AiApiClient.supportsApi(manager)) {
+                            if (manager != null && AiExecutionRouter.route(manager) == AiExecutionRoute.BROWSER_ASSISTED) {
+                                val prompt = "Anda adalah Manager AI dalam grup ${selected.name}. Tujuan: ${selected.goal}. Jawab pesan pengguna sebagai anggota tim. Jika perlu, arahkan pembagian tugas kepada anggota. Pesan pengguna: " + userText
+                                val notice = withUser.copy(messages = withUser.messages + GroupMessage(
+                                    senderId = manager.id, senderName = manager.label,
+                                    text = "Mode browser-assisted: buka percakapan ${manager.provider}, lalu salin pesan/prompt berikut. Balasan perlu ditempel kembali ke grup secara manual.\n\nPROMPT:\n" + prompt,
+                                    kind = "task"))
+                                save(groups.map { if (it.id == selected.id) notice else it })
+                                onOpenBrowser(manager)
+                            } else if (manager != null && AiExecutionRouter.route(manager) == AiExecutionRoute.API) {
                                 scope.launch {
                                     try {
                                         val prompt = "Anda adalah Manager AI dalam grup ${selected.name}. Tujuan: ${selected.goal}. Jawab pesan pengguna sebagai anggota tim. Jika perlu, arahkan pembagian tugas kepada anggota. Pesan pengguna: " + userText
