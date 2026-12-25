@@ -90,7 +90,8 @@ fun GroupsScreen(
                     Text(selected.goal.ifBlank { "Belum ada deskripsi tujuan." }, color = Color.White, fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
                     Text("Manager: " + (managerAccount?.label ?: "Belum tersedia") +
-                        if (selected.managerId == "auto") " (otomatis)" else " (manual)",
+                        if (selected.managerId == "auto") " (otomatis)" else " (manual)" +
+                        (managerAccount?.let { " • ${AiExecutionRouter.routeLabel(it)}" } ?: ""),
                         color = GroupMuted, fontSize = 11.sp)
                     Text("Anggota: " + selected.members.joinToString { member ->
                         (accounts.firstOrNull { it.id == member.accountId }?.label ?: "Akun dihapus") + " (" + member.role + ")"
@@ -144,8 +145,11 @@ fun GroupsScreen(
                                 }
                                 if (task.status != "Selesai") {
                                     TextButton(enabled = runningTaskId != task.id && task.status != "Berjalan", onClick = {
-                                        val member = accounts.firstOrNull { it.id == task.assigneeId }
-                                            ?: accounts.firstOrNull { a -> selected.members.any { it.accountId == a.id } }
+                                        val member = accounts.firstOrNull { it.id == task.assigneeId && it.enabled }
+                                            ?: selected.members.mapNotNull { m -> accounts.firstOrNull { it.id == m.accountId && it.enabled } }
+                                                .firstOrNull { AiExecutionRouter.route(it) == AiExecutionRoute.API }
+                                            ?: selected.members.mapNotNull { m -> accounts.firstOrNull { it.id == m.accountId && it.enabled } }
+                                                .firstOrNull { AiExecutionRouter.route(it) == AiExecutionRoute.BROWSER_ASSISTED }
                                         if (member == null) {
                                             val updated = selected.copy(messages = selected.messages + GroupMessage(
                                                 senderName = "MasKun", text = "Tugas belum dapat dijalankan: belum ada anggota AI yang tersedia.", kind = "system"))
@@ -425,8 +429,9 @@ fun GroupsScreen(
                     val candidates = selected.members.mapNotNull { member ->
                         accounts.firstOrNull { it.id == member.accountId && it.enabled }
                     }
-                    val apiReady = candidates.filter { AiApiClient.supportsApi(it) && it.apiKey.isNotBlank() }
-                    val pool = apiReady.ifEmpty { candidates }
+                    val apiReady = candidates.filter { AiExecutionRouter.route(it) == AiExecutionRoute.API }
+                    val browserReady = candidates.filter { AiExecutionRouter.route(it) == AiExecutionRoute.BROWSER_ASSISTED }
+                    val pool = apiReady.ifEmpty { browserReady }
                     pool.minByOrNull { account -> selected.tasks.count { it.assigneeId == account.id } }?.id
                         ?: selected.members.first().accountId
                 } else taskAssignee
