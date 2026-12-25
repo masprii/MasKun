@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -229,7 +230,9 @@ fun GroupsScreen(
                             if (mine) Color(0xFF493A70) else GroupSurface, RoundedCornerShape(14.dp)
                         ).padding(10.dp)) {
                             Text(message.senderName, color = if (mine) Color(0xFFD7C9FF) else GroupPurple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text(message.text, color = Color.White, fontSize = 13.sp)
+                            SelectionContainer {
+                                Text(message.text, color = Color.White, fontSize = 13.sp)
+                            }
                         }
                     }
                 }
