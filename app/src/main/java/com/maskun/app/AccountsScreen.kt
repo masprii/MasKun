@@ -109,7 +109,7 @@ fun AccountsScreen(
                                                     AiApiClient.generate(account, "Balas singkat: koneksi API MasKun berhasil.")
                                                 }
                                             }
-                                            val message = if (result.isSuccess) "API Claude berhasil dihubungi." else "Tes API gagal: " + (result.exceptionOrNull()?.message ?: "kesalahan")
+                                            val message = if (result.isSuccess) "Koneksi API berhasil dihubungi." else "Tes API gagal: " + (result.exceptionOrNull()?.message ?: "kesalahan")
                                             android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
                                             testingAccountId = null
                                         }
