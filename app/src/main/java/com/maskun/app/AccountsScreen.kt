@@ -38,6 +38,7 @@ fun AccountsScreen(
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<AiAccount?>(null) }
     var provider by remember { mutableStateOf("Claude") }
+    var modelName by remember { mutableStateOf("") }
     var label by remember { mutableStateOf("") }
     var key by remember { mutableStateOf("") }
     var proxyEnabled by remember { mutableStateOf(false) }
@@ -61,10 +62,10 @@ fun AccountsScreen(
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Akun AI", fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Text("Kelola akun Muse dan Claude", color = Color(0xFFAAA8BD), fontSize = 13.sp)
+                Text("Kelola akun multi-provider: Claude, OpenAI, Gemini, DeepSeek, dan Muse", color = Color(0xFFAAA8BD), fontSize = 13.sp)
             }
             Button(onClick = {
-                editing = null; provider = "Claude"; label = ""; key = ""; proxyEnabled = false; proxyType = "HTTP"; proxyHost = ""; proxyPort = ""; proxyUsername = ""; proxyPassword = ""; error = ""
+                editing = null; provider = "Claude"; modelName = ""; label = ""; key = ""; proxyEnabled = false; proxyType = "HTTP"; proxyHost = ""; proxyPort = ""; proxyUsername = ""; proxyPassword = ""; error = ""
                 showEditor = true
             }) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(4.dp)); Text("Tambah") }
         }
@@ -99,7 +100,7 @@ fun AccountsScreen(
                             if (account.proxyEnabled) Text("Proxy: ${account.proxyType} • ${account.proxyHost}:${account.proxyPort}",
                                 color = Color(0xFFAAA8BD), fontSize = 11.sp)
                             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                                if (account.provider == "Claude" && account.apiKey.isNotBlank()) {
+                                if (AiApiClient.supportsApi(account) && account.apiKey.isNotBlank()) {
                                     TextButton(enabled = testingAccountId != account.id, onClick = {
                                         testingAccountId = account.id
                                         scope.launch {
@@ -114,11 +115,11 @@ fun AccountsScreen(
                                         }
                                     }) { Text(if (testingAccountId == account.id) "Menguji…" else "Tes API") }
                                 }
-                                TextButton(onClick = { onOpenBrowser(account) }) { Text("Login Browser") }
+                                if (account.provider == "Muse" || account.provider == "Claude") TextButton(onClick = { onOpenBrowser(account) }) { Text("Login Browser") }
                                 TextButton(onClick = { onResetBrowser(account.id) }) { Text("Reset sesi") }
                                 TextButton(onClick = {
                                     editing = account; provider = account.provider; label = account.label
-                                    key = account.apiKey; proxyEnabled = account.proxyEnabled; proxyType = account.proxyType
+                                    key = account.apiKey; modelName = account.modelName; proxyEnabled = account.proxyEnabled; proxyType = account.proxyType
                                     proxyHost = account.proxyHost; proxyPort = account.proxyPort
                                     proxyUsername = account.proxyUsername; proxyPassword = account.proxyPassword
                                     error = ""; showEditor = true
@@ -149,10 +150,17 @@ fun AccountsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = provider == "Muse", onClick = { provider = "Muse" }, label = { Text("Muse") })
                         FilterChip(selected = provider == "Claude", onClick = { provider = "Claude" }, label = { Text("Claude") })
+                        FilterChip(selected = provider == "OpenAI", onClick = { provider = "OpenAI" }, label = { Text("OpenAI") })
+                        FilterChip(selected = provider == "Gemini", onClick = { provider = "Gemini" }, label = { Text("Gemini") })
+                        FilterChip(selected = provider == "DeepSeek", onClick = { provider = "DeepSeek" }, label = { Text("DeepSeek") })
                     }
                     OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Nama akun") }, singleLine = true)
-                    OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text(if (provider == "Claude") "Claude API key (opsional)" else "API key (tidak dipakai untuk browser)") },
+                    OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text(if (provider == "Muse") "API key (belum digunakan)" else "$provider API key") },
                         singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    if (provider != "Muse") {
+                        OutlinedTextField(value = modelName, onValueChange = { modelName = it }, label = { Text("Model API (kosong = default)") }, singleLine = true)
+                        Text("Default: Claude claude-opus-5-6 • OpenAI gpt-6.3-astra • Gemini gemini-2.5-flash • DeepSeek deepseek-flash.", color = Color(0xFFAAA8BD), fontSize = 10.sp)
+                    }
                     if (provider == "Claude") Text(
                         "Eksekusi tugas grup membutuhkan Developer API key dari Claude Console. Login browser claude.ai tidak menggantikan API key.",
                         color = Color(0xFFAAA8BD), fontSize = 10.sp
@@ -204,7 +212,7 @@ fun AccountsScreen(
                             label.trim(), key.trim(), "", old?.enabled ?: true, proxyEnabled, proxyType,
                             proxyHost.trim(), proxyPort.trim(),
                             if (proxyType == "SOCKS5") "" else proxyUsername.trim(),
-                            if (proxyType == "SOCKS5") "" else proxyPassword)
+                            if (proxyType == "SOCKS5") "" else proxyPassword, modelName.trim())
                         persist(if (old == null) accounts + item else accounts.map { if (it.id == old.id) item else it })
                         showEditor = false
                     }
