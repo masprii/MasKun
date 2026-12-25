@@ -90,7 +90,7 @@ fun GroupsScreen(
                     Text(selected.goal.ifBlank { "Belum ada deskripsi tujuan." }, color = Color.White, fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
                     Text("Manager: " + (managerAccount?.label ?: "Belum tersedia") +
-                        if (selected.managerId == "auto") " (otomatis)" else " (manual)" +
+                        (if (selected.managerId == "auto") " (otomatis)" else " (manual)") +
                         (managerAccount?.let { " • ${AiExecutionRouter.routeLabel(it)}" } ?: ""),
                         color = GroupMuted, fontSize = 11.sp)
                     Text("Anggota: " + selected.members.joinToString { member ->
@@ -106,28 +106,37 @@ fun GroupsScreen(
             }
             if (selected.tasks.any { it.result.isNotBlank() }) {
                 TextButton(
-                    enabled = !consolidating && managerAccount?.apiKey?.isNotBlank() == true && managerAccount?.let { AiApiClient.supportsApi(it) } == true,
+                    enabled = !consolidating && managerAccount?.let { AiExecutionRouter.route(it) != AiExecutionRoute.UNAVAILABLE } == true,
                     onClick = {
                         val manager = managerAccount
                         if (manager != null) {
-                            consolidating = true
-                            scope.launch {
-                                try {
-                                    val resultText = selected.tasks.filter { it.result.isNotBlank() }
-                                        .joinToString("\\n\\n") { "Tugas: " + it.title + "\\nHasil: " + it.result }
-                                    val prompt = "Anda adalah Manager proyek MasKun. Tujuan proyek: " + selected.goal +
-                                        ". Evaluasi hasil anggota, temukan konflik atau kekurangan, lalu susun satu hasil akhir terpadu dengan kesimpulan dan rekomendasi.\\n\\n" + resultText
-                                    val answer = withContext(Dispatchers.IO) { AiApiClient.generate(manager, prompt) }
-                                    val latest = groups.firstOrNull { it.id == selected.id } ?: selected
-                                    val updated = latest.copy(messages = latest.messages + GroupMessage(
-                                        senderId = manager.id, senderName = manager.label + " • Manager", text = answer, kind = "final"))
-                                    save(groups.map { if (it.id == selected.id) updated else it })
-                                } catch (e: Exception) {
-                                    val latest = groups.firstOrNull { it.id == selected.id } ?: selected
-                                    val updated = latest.copy(messages = latest.messages + GroupMessage(
-                                        senderName = "MasKun", text = "Penggabungan hasil gagal: " + (e.message ?: "kesalahan API"), kind = "system"))
-                                    save(groups.map { if (it.id == selected.id) updated else it })
-                                } finally { consolidating = false }
+                            val resultText = selected.tasks.filter { it.result.isNotBlank() }
+                                .joinToString("\\n\\n") { "Tugas: " + it.title + "\\nHasil: " + it.result }
+                            val prompt = "Anda adalah Manager proyek MasKun. Tujuan proyek: " + selected.goal +
+                                ". Evaluasi hasil anggota, temukan konflik atau kekurangan, lalu susun satu hasil akhir terpadu dengan kesimpulan dan rekomendasi.\\n\\n" + resultText
+                            if (AiExecutionRouter.route(manager) == AiExecutionRoute.BROWSER_ASSISTED) {
+                                val updated = selected.copy(messages = selected.messages + GroupMessage(
+                                    senderId = manager.id, senderName = manager.label + " • Manager",
+                                    text = "Mode browser-assisted: salin prompt evaluasi berikut ke percakapan ${manager.provider}, lalu tempel hasilnya kembali ke grup.\\n\\nPROMPT:\\n" + prompt,
+                                    kind = "final"))
+                                save(groups.map { if (it.id == selected.id) updated else it })
+                                onOpenBrowser(manager)
+                            } else {
+                                consolidating = true
+                                scope.launch {
+                                    try {
+                                        val answer = withContext(Dispatchers.IO) { AiApiClient.generate(manager, prompt) }
+                                        val latest = groups.firstOrNull { it.id == selected.id } ?: selected
+                                        val updated = latest.copy(messages = latest.messages + GroupMessage(
+                                            senderId = manager.id, senderName = manager.label + " • Manager", text = answer, kind = "final"))
+                                        save(groups.map { if (it.id == selected.id) updated else it })
+                                    } catch (e: Exception) {
+                                        val latest = groups.firstOrNull { it.id == selected.id } ?: selected
+                                        val updated = latest.copy(messages = latest.messages + GroupMessage(
+                                            senderName = "MasKun", text = "Penggabungan hasil gagal: " + (e.message ?: "kesalahan API"), kind = "system"))
+                                        save(groups.map { if (it.id == selected.id) updated else it })
+                                    } finally { consolidating = false }
+                                }
                             }
                         }
                     }
