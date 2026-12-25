@@ -412,7 +412,7 @@ fun GroupsScreen(
                         DropdownMenuItem(text = { Text("Otomatis") }, onClick = { taskAssignee = "auto"; expanded = false })
                         selected.members.forEach { member ->
                             val account = accounts.firstOrNull { it.id == member.accountId }
-                            if (account != null) DropdownMenuItem(text = { Text(account.label) }, onClick = { taskAssignee = account.id; expanded = false })
+                            if (account != null && account.enabled) DropdownMenuItem(text = { Text(account.label) }, onClick = { taskAssignee = account.id; expanded = false })
                         }
                     }
                 }
@@ -441,8 +441,7 @@ fun GroupsScreen(
                     val apiReady = candidates.filter { AiExecutionRouter.route(it) == AiExecutionRoute.API }
                     val browserReady = candidates.filter { AiExecutionRouter.route(it) == AiExecutionRoute.BROWSER_ASSISTED }
                     val pool = apiReady.ifEmpty { browserReady }
-                    pool.minByOrNull { account -> selected.tasks.count { it.assigneeId == account.id } }?.id
-                        ?: selected.members.first().accountId
+                    pool.minByOrNull { account -> selected.tasks.count { it.assigneeId == account.id } }?.id ?: "auto"
                 } else taskAssignee
                 val task = GroupTask(title = taskTitle.trim(), description = taskDescription.trim(), assigneeId = assignee, skillId = taskSkillId)
                 val updated = selected.copy(tasks = selected.tasks + task,
