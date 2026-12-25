@@ -6,7 +6,6 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 
 /**
  * Provider adapter for direct developer APIs. Browser-only providers deliberately
@@ -74,11 +73,10 @@ object AiApiClient {
     }
 
     private fun gemini(account: AiAccount, model: String, prompt: String): String {
-        val encodedKey = URLEncoder.encode(account.apiKey, "UTF-8")
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts",
             JSONArray().put(JSONObject().put("text", prompt)))))
-        val json = request("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$encodedKey",
-            body, emptyMap())
+        val json = request("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent",
+            body, mapOf("x-goog-api-key" to account.apiKey))
         val candidates = json.optJSONArray("candidates") ?: JSONArray()
         val parts = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
         return buildString {
