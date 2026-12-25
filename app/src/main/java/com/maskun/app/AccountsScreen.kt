@@ -90,7 +90,7 @@ fun AccountsScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(account.label, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text("${account.provider} • ${if (account.apiKey.isBlank()) "API key belum diisi" else "API key tersimpan"}",
+                                    Text("${account.provider} • ${AiExecutionRouter.routeLabel(account)} • ${if (account.apiKey.isBlank()) "API key belum diisi" else "API key tersimpan"}",
                                         color = Color(0xFFAAA8BD), fontSize = 11.sp)
                                 }
                                 Switch(checked = account.enabled, onCheckedChange = { enabled ->
