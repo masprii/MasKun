@@ -59,6 +59,7 @@ private fun MasKunApp() {
     var skills by remember { mutableStateOf(skillStore.load()) }
     var page by remember { mutableStateOf(Page.HOME) }
     var showSkillManager by remember { mutableStateOf(false) }
+    var showWorkHistory by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(settingsStore.load()) }
     var mode by remember { mutableStateOf(settings.mode) }
     var showVpsForm by remember { mutableStateOf(false) }
@@ -129,8 +130,12 @@ private fun MasKunApp() {
                         }
                     )
                 } else when (page) {
-                    Page.HOME -> HomeScreen(
+                    Page.HOME -> if (showWorkHistory) {
+                        WorkHistoryScreen(groups, accounts, onBack = { showWorkHistory = false })
+                    } else HomeScreen(
                         mode = mode,
+                        groups = groups,
+                        onOpenHistory = { showWorkHistory = true },
                         accounts = accounts,
                         onMode = { updateMode(it) },
                         onVps = { showVpsForm = true },
@@ -182,6 +187,8 @@ private fun Header(title: String, subtitle: String) {
 private fun HomeScreen(
     mode: String,
     accounts: List<AiAccount>,
+    groups: List<WorkGroup>,
+    onOpenHistory: () -> Unit,
     onMode: (String) -> Unit,
     onVps: () -> Unit,
     onOpenAccount: (AiAccount) -> Unit,
@@ -210,6 +217,23 @@ private fun HomeScreen(
                     StatCard("Claude", accounts.count { it.provider == "Claude" }.toString(), Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(22.dp))
+                val allTasks = groups.flatMap { group -> group.tasks.map { task -> group to task } }
+                val completedTasks = allTasks.count { it.second.status == "Selesai" }
+                val runningTasks = allTasks.count { it.second.status == "Berjalan" }
+                val failedTasks = allTasks.count { it.second.status == "Gagal" }
+                Text("Aktivitas pekerjaan", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatCard("Total tugas", allTasks.size.toString(), Modifier.weight(1f))
+                    StatCard("Selesai", completedTasks.toString(), Modifier.weight(1f))
+                    StatCard("Berjalan", runningTasks.toString(), Modifier.weight(1f))
+                }
+                if (failedTasks > 0) Text("$failedTasks tugas gagal perlu diperiksa", color = Color(0xFFFFB36B), fontSize = 11.sp)
+                TextButton(onClick = onOpenHistory, modifier = Modifier.align(Alignment.End)) {
+                    Text("Lihat riwayat pekerjaan", color = Purple)
+                    Icon(Icons.Default.ChevronRight, null, tint = Purple)
+                }
+                Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Akun AI Saya", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     TextButton(onClick = onGoToAccounts) { Text("Kelola akun", color = Purple) }
