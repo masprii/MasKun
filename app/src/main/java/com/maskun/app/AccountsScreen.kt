@@ -146,12 +146,50 @@ fun AccountsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text("Penyedia layanan")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = provider == "Muse", onClick = { provider = "Muse" }, label = { Text("Muse") })
-                        FilterChip(selected = provider == "Claude", onClick = { provider = "Claude" }, label = { Text("Claude") })
-                        FilterChip(selected = provider == "OpenAI", onClick = { provider = "OpenAI" }, label = { Text("OpenAI") })
-                        FilterChip(selected = provider == "Gemini", onClick = { provider = "Gemini" }, label = { Text("Gemini") })
-                        FilterChip(selected = provider == "DeepSeek", onClick = { provider = "DeepSeek" }, label = { Text("DeepSeek") })
+                    var providerExpanded by remember { mutableStateOf(false) }
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { providerExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(provider, modifier = Modifier.weight(1f), color = Color.White)
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = "Pilih provider")
+                        }
+                        DropdownMenu(
+                            expanded = providerExpanded,
+                            onDismissRequest = { providerExpanded = false }
+                        ) {
+                            listOf("Muse", "Claude", "OpenAI", "Gemini", "DeepSeek").forEach { option ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(option)
+                                            Text(
+                                                when (option) {
+                                                    "Muse" -> "Browser-assisted"
+                                                    "Claude" -> "API atau browser"
+                                                    else -> "API otomatis"
+                                                },
+                                                color = Color(0xFFAAA8BD),
+                                                fontSize = 10.sp
+                                            )
+                                        }
+                                    },
+                                    trailingIcon = {
+                                        if (provider == option) Icon(Icons.Default.Check, contentDescription = "Terpilih")
+                                    },
+                                    onClick = {
+                                        provider = option
+                                        providerExpanded = false
+                                        if (option == "Muse") {
+                                            key = ""
+                                            modelName = ""
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                     OutlinedTextField(value = label, onValueChange = { label = it }, label = { Text("Nama akun") }, singleLine = true)
                     OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text(if (provider == "Muse") "API key (belum digunakan)" else "$provider API key") },
