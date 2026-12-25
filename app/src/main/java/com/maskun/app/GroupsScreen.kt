@@ -62,7 +62,7 @@ fun GroupsScreen(
     val managerAccount = selected?.let { group ->
         if (group.managerId == "auto") {
             group.members.mapNotNull { member -> accounts.firstOrNull { it.id == member.accountId && it.enabled } }
-                .firstOrNull { it.provider == "Claude" && it.apiKey.isNotBlank() }
+                .firstOrNull { AiApiClient.supportsApi(it) && it.apiKey.isNotBlank() }
                 ?: group.members.mapNotNull { member -> accounts.firstOrNull { it.id == member.accountId && it.enabled } }.firstOrNull()
         } else accounts.firstOrNull { it.id == group.managerId }
     }
@@ -103,7 +103,7 @@ fun GroupsScreen(
             }
             if (selected.tasks.any { it.result.isNotBlank() }) {
                 TextButton(
-                    enabled = !consolidating && managerAccount?.apiKey?.isNotBlank() == true && managerAccount?.provider == "Claude",
+                    enabled = !consolidating && managerAccount?.apiKey?.isNotBlank() == true && managerAccount?.let { AiApiClient.supportsApi(it) } == true,
                     onClick = {
                         val manager = managerAccount
                         if (manager != null) {
@@ -216,7 +216,7 @@ fun GroupsScreen(
                         chatText = ""
                         if (selected.discussionEnabled) {
                             val manager = managerAccount
-                            if (manager != null && manager.apiKey.isNotBlank() && manager.provider == "Claude") {
+                            if (manager != null && manager.apiKey.isNotBlank() && AiApiClient.supportsApi(manager)) {
                                 scope.launch {
                                     try {
                                         val prompt = "Anda adalah Manager AI dalam grup ${selected.name}. Tujuan: ${selected.goal}. Jawab pesan pengguna sebagai anggota tim. Jika perlu, arahkan pembagian tugas kepada anggota. Pesan pengguna: " + userText
@@ -234,7 +234,7 @@ fun GroupsScreen(
                                 }
                             } else {
                                 val notice = withUser.copy(messages = withUser.messages + GroupMessage(
-                                    senderName = "MasKun", text = "Diskusi AI aktif, tetapi Manager membutuhkan akun Claude dengan API key resmi. Akun Muse saat ini hanya tersedia melalui browser.", kind = "system"))
+                                    senderName = "MasKun", text = "Diskusi AI aktif, tetapi Manager membutuhkan akun dari provider API yang didukung (Claude, OpenAI, Gemini, atau DeepSeek) dengan API key resmi. Muse saat ini hanya tersedia melalui browser.", kind = "system"))
                                 save(groups.map { if (it.id == selected.id) notice else it })
                             }
                         }
@@ -397,7 +397,7 @@ fun GroupsScreen(
                     val candidates = selected.members.mapNotNull { member ->
                         accounts.firstOrNull { it.id == member.accountId && it.enabled }
                     }
-                    val apiReady = candidates.filter { it.provider == "Claude" && it.apiKey.isNotBlank() }
+                    val apiReady = candidates.filter { AiApiClient.supportsApi(it) && it.apiKey.isNotBlank() }
                     val pool = apiReady.ifEmpty { candidates }
                     pool.minByOrNull { account -> selected.tasks.count { it.assigneeId == account.id } }?.id
                         ?: selected.members.first().accountId
