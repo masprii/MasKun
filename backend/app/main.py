@@ -126,10 +126,20 @@ def close_expired_session(conn: sqlite3.Connection, now: datetime) -> None:
     if row is None:
         return
     started = datetime.fromisoformat(row["started_at"])
-    used_before = usage_for_day(conn, row["local_day"], now)
-    remaining = max(0, DAILY_LIMIT_SECONDS - (used_before - max(0, int((now - started).total_seconds()))))
     elapsed = max(0, int((now - started).total_seconds()))
-    if elapsed >= remaining:
+    started_local = started.astimezone(LOCAL_TZ)
+    midnight = datetime.combine(started_local.date() + timedelta(days=1), datetime.min.time(), tzinfo=LOCAL_TZ)
+    seconds_until_midnight = max(0, int((midnight - started_local).total_seconds()))
+    used_before = usage_for_day(conn, row["local_day"], now)
+    elapsed_today = min(elapsed, seconds_until_midnight)
+    used_without_active = max(0, used_before - elapsed_today)
+    remaining = max(0, DAILY_LIMIT_SECONDS - used_without_active)
+    if elapsed >= seconds_until_midnight:
+        conn.execute(
+            "UPDATE usage_sessions SET ended_at=?, consumed_seconds=?, state='stopped' WHERE id=?",
+            (iso(midnight), seconds_until_midnight, row["id"]),
+        )
+    elif elapsed_today >= remaining:
         end_time = started + timedelta(seconds=remaining)
         conn.execute(
             "UPDATE usage_sessions SET ended_at=?, consumed_seconds=?, state='expired' WHERE id=?",
