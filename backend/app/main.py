@@ -3,7 +3,6 @@ from __future__ import annotations
 import hmac
 import os
 import secrets
-import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -187,16 +186,6 @@ class JobCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=30000)
 
 
-class JobComplete(BaseModel):
-    worker_id: str = Field(min_length=1, max_length=120)
-    result: str = Field(default="", max_length=50000)
-    error: str = Field(default="", max_length=4000)
-
-
-class JobClaim(BaseModel):
-    worker_id: str = Field(min_length=1, max_length=120)
-
-
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok", "service": "maskun-vps", "version": APP_VERSION}
@@ -354,46 +343,3 @@ def cancel_job(job_id: str) -> dict:
         raise HTTPException(status_code=409, detail="Only queued jobs can be cancelled")
     return {"job_id": job_id, "state": "cancelled"}
 
-
-@app.post("/v1/worker/claim", dependencies=[Depends(require_token)])
-def claim_job(body: JobClaim) -> dict:
-    now_dt = now_local()
-    now = iso(now_dt)
-    lease_until = iso(now_dt + timedelta(minutes=5))
-    with db() as conn:
-        conn.execute(
-            "UPDATE jobs SET state='queued', claimed_by='', lease_until=NULL, updated_at=? WHERE state='running' AND lease_until < ?",
-            (now, now),
-        )
-        row = conn.execute(
-            "SELECT * FROM jobs WHERE state='queued' ORDER BY created_at ASC LIMIT 1"
-        ).fetchone()
-        if row is None:
-            return {"claimed": False, "job": None}
-        cur = conn.execute(
-            """UPDATE jobs SET state='running', claimed_by=?, lease_until=?,
-            attempts=attempts+1, updated_at=? WHERE id=? AND state='queued'""",
-            (body.worker_id, lease_until, now, row["id"]),
-        )
-        if cur.rowcount != 1:
-            return {"claimed": False, "job": None}
-    return {"claimed": True, "job": {
-        "id": row["id"], "group_id": row["group_id"], "account_id": row["account_id"],
-        "job_type": row["job_type"], "prompt": row["prompt"], "attempt": row["attempts"] + 1,
-        "lease_until": lease_until,
-    }}
-
-
-@app.post("/v1/jobs/{job_id}/complete", dependencies=[Depends(require_token)])
-def complete_job(job_id: str, body: JobComplete) -> dict:
-    now = iso(now_local())
-    state = "failed" if body.error else "succeeded"
-    with db() as conn:
-        cur = conn.execute(
-            """UPDATE jobs SET state=?, result=?, error=?, updated_at=?, lease_until=NULL
-            WHERE id=? AND state='running' AND claimed_by=?""",
-            (state, body.result, body.error, now, job_id, body.worker_id),
-        )
-    if cur.rowcount != 1:
-        raise HTTPException(status_code=409, detail="Job is not leased to this worker")
-    return {"job_id": job_id, "state": state, "updated_at": now}
