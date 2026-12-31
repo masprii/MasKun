@@ -72,7 +72,6 @@ private fun MasKunApp() {
     var backendUrl by remember { mutableStateOf(settings.backendUrl) }
     var backendPort by remember { mutableStateOf(settings.backendPort) }
     var apiToken by remember { mutableStateOf(settings.apiToken) }
-    var gatewayToken by remember { mutableStateOf(settings.gatewayToken) }
 
     fun updateMode(value: String) {
         mode = value
@@ -129,7 +128,7 @@ private fun MasKunApp() {
                         onTest = {
                             scope.launch {
                                 vpsTesting = true
-                                val result = VpsBackendClient.check(backendUrl, apiToken, gatewayToken)
+                                val result = VpsBackendClient.check(backendUrl, apiToken)
                                 vpsTestMessage = if (result.connected) "Berhasil: ${result.message} Versi ${result.version}. Sisa kuota: ${result.remainingSeconds ?: 0} detik." else result.message
                                 vpsTesting = false
                             }
@@ -137,7 +136,7 @@ private fun MasKunApp() {
                         onBack = { showVpsForm = false },
                         onSave = {
                             settings = AppSettings("VPS", vpsName.trim(), vpsHost.trim(), backendUrl.trim(),
-                                backendPort.trim(), apiToken, gatewayToken)
+                                backendPort.trim(), apiToken)
                             settingsStore.save(settings)
                             mode = "VPS"
                             showVpsForm = false
@@ -445,7 +444,7 @@ private fun VpsForm(name: String, onName: (String) -> Unit, host: String, onHost
             Spacer(Modifier.height(12.dp))
             Text("Gunakan URL HTTPS publik dari Instabox dan token API MasKun. Token disimpan terenkripsi di Android Keystore.", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(18.dp))
-            OutlinedButton(onClick = onTest, modifier = Modifier.fillMaxWidth(), enabled = !testing && url.isNotBlank() && apiToken.isNotBlank()) {
+            OutlinedButton(onClick = onTest, modifier = Modifier.fillMaxWidth(), enabled = !testing && url.isNotBlank() && token.isNotBlank()) {
                 Text(if (testing) "Memeriksa koneksi..." else "Uji koneksi VPS")
             }
             if (testMessage.isNotBlank()) Text(testMessage, color = if (testMessage.startsWith("Berhasil:")) Color(0xFF78D6A0) else Color(0xFFFFB36B), fontSize = 12.sp)
