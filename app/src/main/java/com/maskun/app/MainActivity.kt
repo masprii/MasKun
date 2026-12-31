@@ -128,6 +128,25 @@ private fun MasKunApp() {
                         port = backendPort, onPort = { backendPort = it },
                         token = apiToken, onToken = { apiToken = it },
                         testMessage = vpsTestMessage, testing = vpsTesting,
+                        usageActive = vpsUsageActive, remainingSeconds = vpsRemainingSeconds, usageBusy = vpsUsageBusy,
+                        onStartUsage = {
+                            scope.launch {
+                                vpsUsageBusy = true
+                                val result = VpsBackendClient.startUsage(backendUrl, apiToken)
+                                vpsTestMessage = result.message
+                                if (result.success) { vpsUsageActive = result.active; vpsRemainingSeconds = result.remainingSeconds }
+                                vpsUsageBusy = false
+                            }
+                        },
+                        onStopUsage = {
+                            scope.launch {
+                                vpsUsageBusy = true
+                                val result = VpsBackendClient.stopUsage(backendUrl, apiToken)
+                                vpsTestMessage = result.message
+                                if (result.success) { vpsUsageActive = result.active; vpsRemainingSeconds = result.remainingSeconds }
+                                vpsUsageBusy = false
+                            }
+                        },
                         onTest = {
                             scope.launch {
                                 vpsTesting = true
@@ -432,8 +451,10 @@ private fun ProfileScreen(mode: String, settings: AppSettings, onMode: (String) 
 private fun VpsForm(name: String, onName: (String) -> Unit, host: String, onHost: (String) -> Unit,
                     url: String, onUrl: (String) -> Unit, port: String, onPort: (String) -> Unit,
                     token: String, onToken: (String) -> Unit,
-                    testMessage: String, testing: Boolean, onTest: () -> Unit,
-                    onBack: () -> Unit, onSave: () -> Unit) {
+                    testMessage: String, testing: Boolean,
+                    usageActive: Boolean, remainingSeconds: Long?, usageBusy: Boolean,
+                    onStartUsage: () -> Unit, onStopUsage: () -> Unit,
+                    onTest: () -> Unit, onBack: () -> Unit, onSave: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
