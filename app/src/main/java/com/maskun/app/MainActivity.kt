@@ -53,6 +53,9 @@ private fun MasKunApp() {
     val scope = rememberCoroutineScope()
     var vpsTestMessage by remember { mutableStateOf("") }
     var vpsTesting by remember { mutableStateOf(false) }
+    var vpsUsageActive by remember { mutableStateOf(false) }
+    var vpsRemainingSeconds by remember { mutableStateOf<Long?>(null) }
+    var vpsUsageBusy by remember { mutableStateOf(false) }
     val accountStore = remember(context) { AccountStore(context) }
     val settingsStore = remember(context) { AppSettingsStore(context) }
     val browserProfileStore = remember(context) { BrowserProfileStore(context) }
@@ -129,7 +132,9 @@ private fun MasKunApp() {
                             scope.launch {
                                 vpsTesting = true
                                 val result = VpsBackendClient.check(backendUrl, apiToken)
-                                vpsTestMessage = if (result.connected) "Berhasil: ${result.message} Versi ${result.version}. Sisa kuota: ${result.remainingSeconds ?: 0} detik." else result.message
+                                vpsTestMessage = if (result.connected) "Berhasil: ${result.message} Versi ${result.version}. Worker browser: ${result.browserWorker}. Sisa kuota: ${result.remainingSeconds ?: 0} detik." else result.message
+                                vpsUsageActive = result.usageActive
+                                vpsRemainingSeconds = result.remainingSeconds
                                 vpsTesting = false
                             }
                         },
