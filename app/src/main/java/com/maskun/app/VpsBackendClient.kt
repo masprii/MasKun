@@ -10,48 +10,85 @@ data class VpsConnectionResult(
     val connected: Boolean,
     val message: String,
     val version: String = "",
+    val remainingSeconds: Long? = null,
+    val usedSeconds: Long? = null,
+    val usageActive: Boolean = false,
+    val browserWorker: String = "unknown"
+)
+
+data class VpsUsageResult(
+    val success: Boolean,
+    val message: String,
+    val active: Boolean = false,
     val remainingSeconds: Long? = null
 )
 
 object VpsBackendClient {
-    suspend fun check(baseUrl: String, apiToken: String): VpsConnectionResult =
-        withContext(Dispatchers.IO) {
-            val normalized = baseUrl.trim().trimEnd('/')
-            if (!normalized.startsWith("https://")) {
-                return@withContext VpsConnectionResult(false, "Gunakan URL HTTPS dari Instabox.")
+    private fun request(baseUrl: String, apiToken: String, path: String, method: String = "GET", body: String? = null): Pair<Int, String> {
+        val normalized = baseUrl.trim().trimEnd('/')
+        require(normalized.startsWith("https://")) { "Gunakan URL HTTPS dari Instabox." }
+        require(apiToken.isNotBlank()) { "Token API MasKun wajib diisi." }
+        val connection = URL("$normalized$path").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = method
+            connection.connectTimeout = 12000
+            connection.readTimeout = 12000
+            connection.setRequestProperty("Authorization", "Bearer $apiToken")
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(body) }
             }
-            if (apiToken.isBlank()) {
-                return@withContext VpsConnectionResult(false, "Token API MasKun wajib diisi.")
-            }
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL("$normalized/v1/status").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 10000
-                    readTimeout = 10000
-                    setRequestProperty("Authorization", "Bearer $apiToken")
-                }
-                val code = connection.responseCode
-                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
-                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (code !in 200..299) {
-                    return@withContext VpsConnectionResult(false, "Server menolak koneksi (HTTP $code).")
-                }
-                val json = JSONObject(body)
-                if (json.optBoolean("backend_connected", false)) {
-                    VpsConnectionResult(
-                        connected = true,
-                        message = "Terhubung ke VPS MasKun.",
-                        version = json.optString("version", ""),
-                        remainingSeconds = json.optLong("remaining_seconds_today", -1L).takeIf { it >= 0 }
-                    )
-                } else {
-                    VpsConnectionResult(false, "Backend merespons, tetapi status koneksi tidak valid.")
-                }
-            } catch (e: Exception) {
-                VpsConnectionResult(false, "Gagal terhubung: ${e.message ?: "periksa URL dan jaringan"}.")
-            } finally {
-                connection?.disconnect()
-            }
+            val code = connection.responseCode
+            val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            code to response
+        } finally {
+            connection.disconnect()
         }
+    }
+
+    suspend fun check(baseUrl: String, apiToken: String): VpsConnectionResult = withContext(Dispatchers.IO) {
+        try {
+            val (code, body) = request(baseUrl, apiToken, "/v1/status")
+            if (code !in 200..299) return@withContext VpsConnectionResult(false, "Server menolak koneksi (HTTP $code).")
+            val json = JSONObject(body)
+            if (!json.optBoolean("backend_connected", false)) return@withContext VpsConnectionResult(false, "Backend merespons, tetapi status koneksi tidak valid.")
+            VpsConnectionResult(
+                connected = true,
+                message = "Terhubung ke VPS MasKun.",
+                version = json.optString("version", ""),
+                remainingSeconds = json.optLong("remaining_seconds_today", -1L).takeIf { it >= 0 },
+                usedSeconds = json.optLong("used_seconds_today", -1L).takeIf { it >= 0 },
+                usageActive = json.optBoolean("usage_active", false),
+                browserWorker = json.optString("browser_worker", "unknown")
+            )
+        } catch (e: Exception) {
+            VpsConnectionResult(false, "Gagal terhubung: ${e.message ?: "periksa URL dan jaringan"}.")
+        }
+    }
+
+    suspend fun startUsage(baseUrl: String, apiToken: String): VpsUsageResult = withContext(Dispatchers.IO) {
+        try {
+            val (code, body) = request(baseUrl, apiToken, "/v1/usage/start", "POST", """{"client_label":"MasKun Android"}""")
+            val json = runCatching { JSONObject(body) }.getOrNull()
+            if (code !in 200..299) return@withContext VpsUsageResult(false, json?.optString("detail") ?: "Gagal memulai sesi (HTTP $code).")
+            VpsUsageResult(true, if (json?.optBoolean("started", false) == true) "Sesi VPS dimulai." else "Sesi VPS sudah aktif.", true,
+                json?.optLong("remaining_seconds_today", -1L)?.takeIf { it >= 0 })
+        } catch (e: Exception) {
+            VpsUsageResult(false, "Gagal memulai sesi: ${e.message ?: "periksa koneksi"}.")
+        }
+    }
+
+    suspend fun stopUsage(baseUrl: String, apiToken: String): VpsUsageResult = withContext(Dispatchers.IO) {
+        try {
+            val (code, body) = request(baseUrl, apiToken, "/v1/usage/stop", "POST", "{}")
+            val json = runCatching { JSONObject(body) }.getOrNull()
+            if (code !in 200..299) return@withContext VpsUsageResult(false, json?.optString("detail") ?: "Gagal menghentikan sesi (HTTP $code).")
+            VpsUsageResult(true, if (json?.optBoolean("stopped", false) == true) "Sesi VPS dihentikan." else "Tidak ada sesi VPS yang aktif.", false,
+                json?.optLong("remaining_seconds_today", -1L)?.takeIf { it >= 0 })
+        } catch (e: Exception) {
+            VpsUsageResult(false, "Gagal menghentikan sesi: ${e.message ?: "periksa koneksi"}.")
+        }
+    }
 }
