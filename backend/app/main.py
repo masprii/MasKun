@@ -343,3 +343,96 @@ def cancel_job(job_id: str) -> dict:
         raise HTTPException(status_code=409, detail="Only queued jobs can be cancelled")
     return {"job_id": job_id, "state": "cancelled"}
 
+
+
+# Worker credentials are intentionally separate from the Android client token.
+WORKER_TOKEN = os.getenv("MASKUN_WORKER_TOKEN", "").strip()
+WORKER_LEASE_SECONDS = max(30, min(900, int(os.getenv("MASKUN_WORKER_LEASE_SECONDS", "120"))))
+
+
+def require_worker_token(
+    worker_token: str | None = Header(default=None, alias="X-Maskun-Worker-Token"),
+) -> None:
+    if not WORKER_TOKEN:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Worker is not configured: set MASKUN_WORKER_TOKEN.",
+        )
+    if worker_token is None or not hmac.compare_digest(worker_token, WORKER_TOKEN):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing worker token")
+
+
+class WorkerIdentity(BaseModel):
+    worker_id: str = Field(min_length=1, max_length=120)
+
+
+class WorkerCompletion(WorkerIdentity):
+    result: str = Field(default="", max_length=100000)
+    error: str = Field(default="", max_length=4000)
+
+
+@app.post("/v1/worker/jobs/claim", dependencies=[Depends(require_worker_token)])
+def claim_worker_job(body: WorkerIdentity) -> dict:
+    now = now_local()
+    lease_until = now + timedelta(seconds=WORKER_LEASE_SECONDS)
+    with db() as conn:
+        # Reclaim expired API jobs after a worker crash. Browser jobs are never
+        # claimed by this API worker; they require a separately approved adapter.
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            """SELECT * FROM jobs
+               WHERE job_type='api_task'
+                 AND (state='queued' OR (state='running' AND lease_until IS NOT NULL AND lease_until < ?))
+               ORDER BY created_at ASC LIMIT 1""",
+            (iso(now),),
+        ).fetchone()
+        if row is None:
+            return {"claimed": False, "retry_after_seconds": 5}
+        conn.execute(
+            """UPDATE jobs SET state='running', claimed_by=?, lease_until=?,
+               attempts=attempts+1, updated_at=? WHERE id=?""",
+            (body.worker_id, iso(lease_until), iso(now), row["id"]),
+        )
+        attempts = int(row["attempts"]) + 1
+    return {
+        "claimed": True,
+        "job": {
+            "job_id": row["id"],
+            "group_id": row["group_id"],
+            "account_id": row["account_id"],
+            "job_type": row["job_type"],
+            "prompt": row["prompt"],
+            "attempt": attempts,
+            "lease_until": iso(lease_until),
+        },
+    }
+
+
+@app.post("/v1/worker/jobs/{job_id}/heartbeat", dependencies=[Depends(require_worker_token)])
+def heartbeat_worker_job(job_id: str, body: WorkerIdentity) -> dict:
+    now = now_local()
+    lease_until = now + timedelta(seconds=WORKER_LEASE_SECONDS)
+    with db() as conn:
+        cur = conn.execute(
+            """UPDATE jobs SET lease_until=?, updated_at=?
+               WHERE id=? AND state='running' AND claimed_by=?""",
+            (iso(lease_until), iso(now), job_id, body.worker_id),
+        )
+    if cur.rowcount != 1:
+        raise HTTPException(status_code=409, detail="Job is not owned by this worker or is no longer running")
+    return {"job_id": job_id, "lease_until": iso(lease_until)}
+
+
+@app.post("/v1/worker/jobs/{job_id}/complete", dependencies=[Depends(require_worker_token)])
+def complete_worker_job(job_id: str, body: WorkerCompletion) -> dict:
+    now = iso(now_local())
+    succeeded = not body.error.strip()
+    with db() as conn:
+        cur = conn.execute(
+            """UPDATE jobs SET state=?, result=?, error=?, lease_until=NULL, updated_at=?
+               WHERE id=? AND state='running' AND claimed_by=?""",
+            ("succeeded" if succeeded else "failed", body.result, body.error, now, job_id, body.worker_id),
+        )
+    if cur.rowcount != 1:
+        raise HTTPException(status_code=409, detail="Job is not owned by this worker or is no longer running")
+    return {"job_id": job_id, "state": "succeeded" if succeeded else "failed", "updated_at": now}
