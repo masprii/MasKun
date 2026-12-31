@@ -5,7 +5,8 @@ from pathlib import Path
 
 TEMP_DATA = tempfile.TemporaryDirectory()
 os.environ["MASKUN_DATA_DIR"] = TEMP_DATA.name
-os.environ["MASKUN_API_TOKEN"] = "test-maskun-token"\nos.environ["MASKUN_WORKER_TOKEN"] = "test-worker-token"
+os.environ["MASKUN_API_TOKEN"] = "test-maskun-token"
+os.environ["MASKUN_WORKER_TOKEN"] = "test-worker-token"
 
 from fastapi.testclient import TestClient
 from app.main import app
