@@ -473,7 +473,20 @@ private fun VpsForm(name: String, onName: (String) -> Unit, host: String, onHost
             OutlinedButton(onClick = onTest, modifier = Modifier.fillMaxWidth(), enabled = !testing && url.isNotBlank() && token.isNotBlank()) {
                 Text(if (testing) "Memeriksa koneksi..." else "Uji koneksi VPS")
             }
-            if (testMessage.isNotBlank()) Text(testMessage, color = if (testMessage.startsWith("Berhasil:")) Color(0xFF78D6A0) else Color(0xFFFFB36B), fontSize = 12.sp)
+            if (testMessage.isNotBlank()) Text(testMessage, color = if (testMessage.startsWith("Berhasil:") || testMessage.startsWith("Sesi VPS")) Color(0xFF78D6A0) else Color(0xFFFFB36B), fontSize = 12.sp)
+            if (remainingSeconds != null) {
+                val hours = remainingSeconds / 3600
+                val minutes = (remainingSeconds % 3600) / 60
+                Text("Kuota MasKun hari ini: ${hours} jam ${minutes} menit", color = Color(0xFF78D6A0), fontSize = 12.sp)
+            }
+            OutlinedButton(
+                onClick = if (usageActive) onStopUsage else onStartUsage,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !usageBusy && url.isNotBlank() && token.isNotBlank()
+            ) {
+                Text(if (usageBusy) "Memproses..." else if (usageActive) "Hentikan sesi VPS" else "Mulai sesi VPS (hitung kuota)")
+            }
+            Text("Penghitung ini mencatat sesi MasKun, bukan menyalakan atau mematikan mesin Instabox.", color = Muted, fontSize = 10.sp)
             Spacer(Modifier.height(10.dp))
             Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Purple), enabled = name.isNotBlank() && url.isNotBlank()) {
                 Text("Simpan konfigurasi")
