@@ -1,6 +1,6 @@
 # MasKun VPS Backend (Milestone 2 - Foundation)
 
-This is the first VPS backend foundation. It provides authenticated status and a persistent daily usage ledger. Remote browser automation is intentionally not enabled yet.
+This is the first VPS backend foundation. It provides authenticated status and a persistent daily usage ledger. Remote browser automation and worker execution are intentionally not enabled yet; the queue is groundwork only.
 
 ## Included
 - FastAPI service with a public minimal health endpoint.
@@ -8,6 +8,8 @@ This is the first VPS backend foundation. It provides authenticated status and a
 - SQLite database persisted in a Docker volume.
 - Configurable daily usage cap (default: 8 hours / 28,800 seconds).
 - Start/stop usage sessions and remaining-time reporting.
+- Persistent authenticated job queue with create, list, inspect, and cancel endpoints.
+- Job records survive container restarts through the existing SQLite volume.
 - Asia/Jakarta as the default accounting timezone.
 
 ## Deploy on Ubuntu VPS
@@ -51,12 +53,16 @@ Authorization: Bearer YOUR_MASKUN_API_TOKEN
 - `GET /v1/usage` — today's usage and remaining allowance.
 - `POST /v1/usage/start` — start consuming today's allowance.
 - `POST /v1/usage/stop` — stop the current usage session.
+- `POST /v1/jobs` — enqueue an `api_task` or `browser_session` request.
+- `GET /v1/jobs` — list recent jobs; optional `state` and `limit` query parameters.
+- `GET /v1/jobs/{job_id}` — inspect one job.
+- `POST /v1/jobs/{job_id}/cancel` — cancel a job while it is still queued.
 
 The accounting timezone is `MASKUN_TIMEZONE`. The default daily cap is 28,800 seconds. This initial ledger controls MasKun's managed usage sessions; it does not power off the VPS or measure provider-side billing. If the VPS provider enforces its own 8-hour cap, that provider limit remains authoritative.
 
 ## Next milestone
-1. Connect the Android app to authenticated status and usage endpoints.
-2. Add remote browser worker with persistent, isolated profiles.
-3. Add task queue and workspace synchronization.
-4. Add deployment TLS and operational monitoring.
-5. Validate capacity against the actual VPS CPU/RAM before enabling 50-member workloads.
+1. Connect Android groups to the authenticated persistent job queue.
+2. Add a separately authenticated worker service and remote browser worker.
+3. Add persistent, isolated browser profiles and provider-approved interactive access.
+4. Add task result synchronization to Android groups.
+5. Validate capacity against actual VPS CPU/RAM before enabling larger workloads.
