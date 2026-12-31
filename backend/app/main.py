@@ -89,14 +89,24 @@ def iso(value: datetime) -> str:
     return value.isoformat()
 
 
-def require_token(authorization: str | None = Header(default=None)) -> None:
+def require_token(
+    authorization: str | None = Header(default=None),
+    maskun_token: str | None = Header(default=None, alias="X-Maskun-Token"),
+) -> None:
     if not API_TOKEN:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Backend is not configured: set MASKUN_API_TOKEN.",
         )
-    expected = f"Bearer {API_TOKEN}"
-    if authorization is None or not hmac.compare_digest(authorization, expected):
+    # Instabox private-port access uses Authorization: Bearer ibp_... at its
+    # gateway. Android therefore sends the separate MasKun API secret in
+    # X-Maskun-Token so both authentication layers can be enforced.
+    valid_api_token = (
+        maskun_token is not None and hmac.compare_digest(maskun_token, API_TOKEN)
+    ) or (
+        authorization is not None and hmac.compare_digest(authorization, f"Bearer {API_TOKEN}")
+    )
+    if not valid_api_token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or missing API token")
 
 
