@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import hashlib
 import hmac
 import os
 import secrets
+import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, Field
+from typing import Literal
 
 APP_VERSION = "0.1.0"
 DATA_DIR = Path(os.getenv("MASKUN_DATA_DIR", "/data"))
@@ -74,6 +75,24 @@ def initialize_database() -> None:
                 created_at TEXT NOT NULL
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS jobs (
+                id TEXT PRIMARY KEY,
+                group_id TEXT NOT NULL,
+                account_id TEXT NOT NULL DEFAULT '',
+                job_type TEXT NOT NULL CHECK(job_type IN ('api_task', 'browser_session')),
+                prompt TEXT NOT NULL,
+                state TEXT NOT NULL CHECK(state IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')),
+                result TEXT NOT NULL DEFAULT '',
+                error TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                claimed_by TEXT NOT NULL DEFAULT '',
+                lease_until TEXT,
+                attempts INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_state_created ON jobs(state, created_at)")
 
 
 @app.on_event("startup")
@@ -161,6 +180,23 @@ class UsageStart(BaseModel):
     client_label: str = Field(default="MasKun Android", max_length=80)
 
 
+class JobCreate(BaseModel):
+    group_id: str = Field(min_length=1, max_length=120)
+    account_id: str = Field(default="", max_length=120)
+    job_type: Literal["api_task", "browser_session"] = "api_task"
+    prompt: str = Field(min_length=1, max_length=30000)
+
+
+class JobComplete(BaseModel):
+    worker_id: str = Field(min_length=1, max_length=120)
+    result: str = Field(default="", max_length=50000)
+    error: str = Field(default="", max_length=4000)
+
+
+class JobClaim(BaseModel):
+    worker_id: str = Field(min_length=1, max_length=120)
+
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok", "service": "maskun-vps", "version": APP_VERSION}
@@ -181,6 +217,7 @@ def status_snapshot() -> dict:
         "timezone": TIMEZONE_NAME,
         "backend_connected": True,
         "browser_worker": "not_installed",
+        "job_queue": "ready",
         "daily_limit_seconds": DAILY_LIMIT_SECONDS,
         "used_seconds_today": min(used, DAILY_LIMIT_SECONDS),
         "remaining_seconds_today": max(0, DAILY_LIMIT_SECONDS - used),
@@ -255,3 +292,108 @@ def usage_status() -> dict:
         "remaining_seconds": max(0, DAILY_LIMIT_SECONDS - used),
         "active": active is not None,
     }
+
+
+@app.post("/v1/jobs", dependencies=[Depends(require_token)])
+def create_job(body: JobCreate) -> dict:
+    now = iso(now_local())
+    job_id = secrets.token_urlsafe(18)
+    with db() as conn:
+        conn.execute(
+            """INSERT INTO jobs
+            (id, group_id, account_id, job_type, prompt, state, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 'queued', ?, ?)""",
+            (job_id, body.group_id, body.account_id, body.job_type, body.prompt, now, now),
+        )
+    return {"job_id": job_id, "state": "queued", "created_at": now}
+
+
+@app.get("/v1/jobs", dependencies=[Depends(require_token)])
+def list_jobs(state: str | None = None, limit: int = 50) -> dict:
+    if state is not None and state not in {"queued", "running", "succeeded", "failed", "cancelled"}:
+        raise HTTPException(status_code=400, detail="Invalid job state")
+    limit = max(1, min(limit, 100))
+    with db() as conn:
+        if state:
+            rows = conn.execute(
+                "SELECT id, group_id, account_id, job_type, state, result, error, created_at, updated_at, attempts FROM jobs WHERE state=? ORDER BY created_at DESC LIMIT ?",
+                (state, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, group_id, account_id, job_type, state, result, error, created_at, updated_at, attempts FROM jobs ORDER BY created_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+    return {"jobs": [dict(row) for row in rows]}
+
+
+@app.get("/v1/jobs/{job_id}", dependencies=[Depends(require_token)])
+def get_job(job_id: str) -> dict:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT id, group_id, account_id, job_type, state, result, error, created_at, updated_at, attempts FROM jobs WHERE id=?",
+            (job_id,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return dict(row)
+
+
+@app.post("/v1/jobs/{job_id}/cancel", dependencies=[Depends(require_token)])
+def cancel_job(job_id: str) -> dict:
+    now = iso(now_local())
+    with db() as conn:
+        cur = conn.execute(
+            "UPDATE jobs SET state='cancelled', updated_at=? WHERE id=? AND state='queued'",
+            (now, job_id),
+        )
+        row = conn.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if cur.rowcount == 0 and row["state"] != "cancelled":
+        raise HTTPException(status_code=409, detail="Only queued jobs can be cancelled")
+    return {"job_id": job_id, "state": "cancelled"}
+
+
+@app.post("/v1/worker/claim", dependencies=[Depends(require_token)])
+def claim_job(body: JobClaim) -> dict:
+    now_dt = now_local()
+    now = iso(now_dt)
+    lease_until = iso(now_dt + timedelta(minutes=5))
+    with db() as conn:
+        conn.execute(
+            "UPDATE jobs SET state='queued', claimed_by='', lease_until=NULL, updated_at=? WHERE state='running' AND lease_until < ?",
+            (now, now),
+        )
+        row = conn.execute(
+            "SELECT * FROM jobs WHERE state='queued' ORDER BY created_at ASC LIMIT 1"
+        ).fetchone()
+        if row is None:
+            return {"claimed": False, "job": None}
+        cur = conn.execute(
+            """UPDATE jobs SET state='running', claimed_by=?, lease_until=?,
+            attempts=attempts+1, updated_at=? WHERE id=? AND state='queued'""",
+            (body.worker_id, lease_until, now, row["id"]),
+        )
+        if cur.rowcount != 1:
+            return {"claimed": False, "job": None}
+    return {"claimed": True, "job": {
+        "id": row["id"], "group_id": row["group_id"], "account_id": row["account_id"],
+        "job_type": row["job_type"], "prompt": row["prompt"], "attempt": row["attempts"] + 1,
+        "lease_until": lease_until,
+    }}
+
+
+@app.post("/v1/jobs/{job_id}/complete", dependencies=[Depends(require_token)])
+def complete_job(job_id: str, body: JobComplete) -> dict:
+    now = iso(now_local())
+    state = "failed" if body.error else "succeeded"
+    with db() as conn:
+        cur = conn.execute(
+            """UPDATE jobs SET state=?, result=?, error=?, updated_at=?, lease_until=NULL
+            WHERE id=? AND state='running' AND claimed_by=?""",
+            (state, body.result, body.error, now, job_id, body.worker_id),
+        )
+    if cur.rowcount != 1:
+        raise HTTPException(status_code=409, detail="Job is not leased to this worker")
+    return {"job_id": job_id, "state": state, "updated_at": now}
