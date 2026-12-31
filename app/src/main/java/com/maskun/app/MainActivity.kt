@@ -125,7 +125,6 @@ private fun MasKunApp() {
                         url = backendUrl, onUrl = { backendUrl = it },
                         port = backendPort, onPort = { backendPort = it },
                         token = apiToken, onToken = { apiToken = it },
-                        gatewayToken = gatewayToken, onGatewayToken = { gatewayToken = it },
                         testMessage = vpsTestMessage, testing = vpsTesting,
                         onTest = {
                             scope.launch {
@@ -429,7 +428,6 @@ private fun ProfileScreen(mode: String, settings: AppSettings, onMode: (String) 
 private fun VpsForm(name: String, onName: (String) -> Unit, host: String, onHost: (String) -> Unit,
                     url: String, onUrl: (String) -> Unit, port: String, onPort: (String) -> Unit,
                     token: String, onToken: (String) -> Unit,
-                    gatewayToken: String, onGatewayToken: (String) -> Unit,
                     testMessage: String, testing: Boolean, onTest: () -> Unit,
                     onBack: () -> Unit, onSave: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
@@ -444,11 +442,10 @@ private fun VpsForm(name: String, onName: (String) -> Unit, host: String, onHost
             FormField("Backend URL (HTTPS)", url, onUrl)
             FormField("Backend port", port, onPort, KeyboardType.Number)
             FormField("API access token MasKun", token, onToken, secret = true)
-            FormField("Instabox private port token", gatewayToken, onGatewayToken, secret = true)
             Spacer(Modifier.height(12.dp))
-            Text("Gunakan URL HTTPS port Instabox. Masukkan token MasKun dan token private port Instabox secara terpisah. Keduanya disimpan terenkripsi di Android Keystore.", color = Muted, fontSize = 12.sp)
+            Text("Gunakan URL HTTPS publik dari Instabox dan token API MasKun. Token disimpan terenkripsi di Android Keystore.", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(18.dp))
-            OutlinedButton(onClick = onTest, modifier = Modifier.fillMaxWidth(), enabled = !testing && url.isNotBlank() && apiToken.isNotBlank() && gatewayToken.isNotBlank()) {
+            OutlinedButton(onClick = onTest, modifier = Modifier.fillMaxWidth(), enabled = !testing && url.isNotBlank() && apiToken.isNotBlank()) {
                 Text(if (testing) "Memeriksa koneksi..." else "Uji koneksi VPS")
             }
             if (testMessage.isNotBlank()) Text(testMessage, color = if (testMessage.startsWith("Berhasil:")) Color(0xFF78D6A0) else Color(0xFFFFB36B), fontSize = 12.sp)
