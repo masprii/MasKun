@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.launch
 
 private val Bg = Color(0xFF10101A)
 private val Surface = Color(0xFF1B1B2A)
@@ -49,6 +50,9 @@ private enum class Page(val label: String, val icon: ImageVector) {
 @Composable
 private fun MasKunApp() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var vpsTestMessage by remember { mutableStateOf("") }
+    var vpsTesting by remember { mutableStateOf(false) }
     val accountStore = remember(context) { AccountStore(context) }
     val settingsStore = remember(context) { AppSettingsStore(context) }
     val browserProfileStore = remember(context) { BrowserProfileStore(context) }
@@ -122,6 +126,15 @@ private fun MasKunApp() {
                         port = backendPort, onPort = { backendPort = it },
                         token = apiToken, onToken = { apiToken = it },
                         gatewayToken = gatewayToken, onGatewayToken = { gatewayToken = it },
+                        testMessage = vpsTestMessage, testing = vpsTesting,
+                        onTest = {
+                            scope.launch {
+                                vpsTesting = true
+                                val result = VpsBackendClient.check(backendUrl, apiToken, gatewayToken)
+                                vpsTestMessage = if (result.connected) "Berhasil: ${result.message} Versi ${result.version}. Sisa kuota: ${result.remainingSeconds ?: 0} detik." else result.message
+                                vpsTesting = false
+                            }
+                        },
                         onBack = { showVpsForm = false },
                         onSave = {
                             settings = AppSettings("VPS", vpsName.trim(), vpsHost.trim(), backendUrl.trim(),
@@ -417,6 +430,7 @@ private fun VpsForm(name: String, onName: (String) -> Unit, host: String, onHost
                     url: String, onUrl: (String) -> Unit, port: String, onPort: (String) -> Unit,
                     token: String, onToken: (String) -> Unit,
                     gatewayToken: String, onGatewayToken: (String) -> Unit,
+                    testMessage: String, testing: Boolean, onTest: () -> Unit,
                     onBack: () -> Unit, onSave: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         item {
@@ -434,7 +448,12 @@ private fun VpsForm(name: String, onName: (String) -> Unit, host: String, onHost
             Spacer(Modifier.height(12.dp))
             Text("Gunakan URL HTTPS port Instabox. Masukkan token MasKun dan token private port Instabox secara terpisah. Keduanya disimpan terenkripsi di Android Keystore.", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(18.dp))
-            Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Purple), enabled = name.isNotBlank() && (url.isNotBlank() || host.isNotBlank())) {
+            OutlinedButton(onClick = onTest, modifier = Modifier.fillMaxWidth(), enabled = !testing && url.isNotBlank() && apiToken.isNotBlank() && gatewayToken.isNotBlank()) {
+                Text(if (testing) "Memeriksa koneksi..." else "Uji koneksi VPS")
+            }
+            if (testMessage.isNotBlank()) Text(testMessage, color = if (testMessage.startsWith("Berhasil:")) Color(0xFF78D6A0) else Color(0xFFFFB36B), fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Purple), enabled = name.isNotBlank() && url.isNotBlank()) {
                 Text("Simpan konfigurasi")
             }
             Spacer(Modifier.height(30.dp))
