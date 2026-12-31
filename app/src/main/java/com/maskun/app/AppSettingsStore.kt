@@ -18,6 +18,7 @@ data class AppSettings(
     val backendUrl: String = "",
     val backendPort: String = "8000",
     val apiToken: String = "",
+    val gatewayToken: String = "",
     val theme: String = "Ungu"
 )
 
@@ -33,6 +34,7 @@ class AppSettingsStore(context: Context) {
             backendUrl = prefs.getString("backend_url", "") ?: "",
             backendPort = prefs.getString("backend_port", "8000") ?: "8000",
             apiToken = decrypt(prefs.getString("api_token", "") ?: ""),
+            gatewayToken = decrypt(prefs.getString("gateway_token", "") ?: ""),
             theme = prefs.getString("theme", "Ungu") ?: "Ungu"
         )
     }.getOrDefault(AppSettings())
@@ -46,6 +48,7 @@ class AppSettingsStore(context: Context) {
             .putString("backend_port", settings.backendPort)
             .putString("theme", settings.theme)
             .putString("api_token", if (settings.apiToken.isBlank()) "" else encrypt(settings.apiToken))
+            .putString("gateway_token", if (settings.gatewayToken.isBlank()) "" else encrypt(settings.gatewayToken))
             .apply()
     }
 
