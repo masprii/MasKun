@@ -68,6 +68,7 @@ private fun MasKunApp() {
     var backendUrl by remember { mutableStateOf(settings.backendUrl) }
     var backendPort by remember { mutableStateOf(settings.backendPort) }
     var apiToken by remember { mutableStateOf(settings.apiToken) }
+    var gatewayToken by remember { mutableStateOf(settings.gatewayToken) }
 
     fun updateMode(value: String) {
         mode = value
@@ -120,10 +121,11 @@ private fun MasKunApp() {
                         url = backendUrl, onUrl = { backendUrl = it },
                         port = backendPort, onPort = { backendPort = it },
                         token = apiToken, onToken = { apiToken = it },
+                        gatewayToken = gatewayToken, onGatewayToken = { gatewayToken = it },
                         onBack = { showVpsForm = false },
                         onSave = {
                             settings = AppSettings("VPS", vpsName.trim(), vpsHost.trim(), backendUrl.trim(),
-                                backendPort.trim(), apiToken)
+                                backendPort.trim(), apiToken, gatewayToken)
                             settingsStore.save(settings)
                             mode = "VPS"
                             showVpsForm = false
@@ -413,7 +415,9 @@ private fun ProfileScreen(mode: String, settings: AppSettings, onMode: (String) 
 @Composable
 private fun VpsForm(name: String, onName: (String) -> Unit, host: String, onHost: (String) -> Unit,
                     url: String, onUrl: (String) -> Unit, port: String, onPort: (String) -> Unit,
-                    token: String, onToken: (String) -> Unit, onBack: () -> Unit, onSave: () -> Unit) {
+                    token: String, onToken: (String) -> Unit,
+                    gatewayToken: String, onGatewayToken: (String) -> Unit,
+                    onBack: () -> Unit, onSave: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -425,9 +429,10 @@ private fun VpsForm(name: String, onName: (String) -> Unit, host: String, onHost
             FormField("IP address / Hostname", host, onHost)
             FormField("Backend URL (HTTPS)", url, onUrl)
             FormField("Backend port", port, onPort, KeyboardType.Number)
-            FormField("API access token", token, onToken, secret = true)
+            FormField("API access token MasKun", token, onToken, secret = true)
+            FormField("Instabox private port token", gatewayToken, onGatewayToken, secret = true)
             Spacer(Modifier.height(12.dp))
-            Text("Untuk keamanan, gunakan HTTPS dan token khusus aplikasi. Kredensial SSH tidak diperlukan untuk koneksi aplikasi tahap awal.", color = Muted, fontSize = 12.sp)
+            Text("Gunakan URL HTTPS port Instabox. Masukkan token MasKun dan token private port Instabox secara terpisah. Keduanya disimpan terenkripsi di Android Keystore.", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(18.dp))
             Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Purple), enabled = name.isNotBlank() && (url.isNotBlank() || host.isNotBlank())) {
                 Text("Simpan konfigurasi")
