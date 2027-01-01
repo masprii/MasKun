@@ -16,6 +16,19 @@ data class VpsConnectionResult(
     val browserWorker: String = "unknown"
 )
 
+data class VpsJobResult(
+    val jobId: String,
+    val state: String,
+    val result: String = "",
+    val error: String = ""
+)
+
+data class VpsJobCreateResult(
+    val success: Boolean,
+    val jobId: String = "",
+    val message: String = ""
+)
+
 data class VpsUsageResult(
     val success: Boolean,
     val message: String,
@@ -91,4 +104,37 @@ object VpsBackendClient {
             VpsUsageResult(false, "Gagal menghentikan sesi: ${e.message ?: "periksa koneksi"}.")
         }
     }
+    suspend fun createJob(baseUrl: String, apiToken: String, groupId: String, accountId: String, prompt: String): VpsJobCreateResult =
+        withContext(Dispatchers.IO) {
+            try {
+                val body = JSONObject().put("group_id", groupId).put("account_id", accountId)
+                    .put("job_type", "api_task").put("prompt", prompt).toString()
+                val (code, response) = request(baseUrl, apiToken, "/v1/jobs", "POST", body)
+                val json = runCatching { JSONObject(response) }.getOrNull()
+                if (code !in 200..299) return@withContext VpsJobCreateResult(false, message = json?.optString("detail") ?: "Gagal memasukkan tugas ke antrean VPS (HTTP $code).")
+                VpsJobCreateResult(true, json?.optString("job_id").orEmpty(), "Tugas masuk antrean VPS.")
+            } catch (e: Exception) {
+                VpsJobCreateResult(false, message = "Gagal mengirim tugas ke VPS: ${e.message ?: "periksa koneksi"}")
+            }
+        }
+
+    suspend fun getJob(baseUrl: String, apiToken: String, jobId: String): VpsJobResult? =
+        withContext(Dispatchers.IO) {
+            try {
+                val (code, response) = request(baseUrl, apiToken, "/v1/jobs/$jobId")
+                if (code !in 200..299) return@withContext null
+                val json = JSONObject(response)
+                VpsJobResult(json.optString("id"), json.optString("state"),
+                    json.optString("result"), json.optString("error"))
+            } catch (_: Exception) { null }
+        }
+
+    suspend fun cancelJob(baseUrl: String, apiToken: String, jobId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val (code, _) = request(baseUrl, apiToken, "/v1/jobs/$jobId/cancel", "POST", "{}")
+                code in 200..299
+            }.getOrDefault(false)
+        }
+
 }
