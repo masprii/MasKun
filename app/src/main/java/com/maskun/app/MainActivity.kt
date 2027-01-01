@@ -164,6 +164,12 @@ private fun MasKunApp() {
                             settingsStore.save(settings)
                             mode = "VPS"
                             showVpsForm = false
+                            scope.launch {
+                                accounts.filter { AiApiClient.supportsApi(it) && it.apiKey.isNotBlank() }.forEach { account ->
+                                    val synced = VpsBackendClient.syncAccountCredential(settings.backendUrl, settings.apiToken, account)
+                                    if (!synced.success) android.widget.Toast.makeText(context, synced.message, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
                         }
                     )
                 } else when (page) {
