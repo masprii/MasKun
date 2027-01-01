@@ -205,7 +205,7 @@ def status_snapshot() -> dict:
         "server_time": iso(now),
         "timezone": TIMEZONE_NAME,
         "backend_connected": True,
-        "browser_worker": "not_installed",
+        "browser_worker": os.getenv("MASKUN_BROWSER_WORKER_STATUS", "available_if_configured"),
         "job_queue": "ready",
         "daily_limit_seconds": DAILY_LIMIT_SECONDS,
         "used_seconds_today": min(used, DAILY_LIMIT_SECONDS),
@@ -436,3 +436,39 @@ def complete_worker_job(job_id: str, body: WorkerCompletion) -> dict:
     if cur.rowcount != 1:
         raise HTTPException(status_code=409, detail="Job is not owned by this worker or is no longer running")
     return {"job_id": job_id, "state": "succeeded" if succeeded else "failed", "updated_at": now}
+
+
+@app.post("/v1/browser-worker/jobs/claim", dependencies=[Depends(require_worker_token)])
+def claim_browser_job(body: WorkerIdentity) -> dict:
+    """Claim one browser session job for the isolated Playwright worker."""
+    now = now_local()
+    lease_until = now + timedelta(seconds=WORKER_LEASE_SECONDS)
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            """SELECT * FROM jobs
+               WHERE job_type='browser_session'
+                 AND (state='queued' OR (state='running' AND lease_until IS NOT NULL AND lease_until < ?))
+               ORDER BY created_at ASC LIMIT 1""",
+            (iso(now),),
+        ).fetchone()
+        if row is None:
+            return {"claimed": False, "retry_after_seconds": 5}
+        conn.execute(
+            """UPDATE jobs SET state='running', claimed_by=?, lease_until=?,
+               attempts=attempts+1, updated_at=? WHERE id=?""",
+            (body.worker_id, iso(lease_until), iso(now), row["id"]),
+        )
+        attempts = int(row["attempts"]) + 1
+    return {
+        "claimed": True,
+        "job": {
+            "job_id": row["id"],
+            "group_id": row["group_id"],
+            "account_id": row["account_id"],
+            "job_type": row["job_type"],
+            "prompt": row["prompt"],
+            "attempt": attempts,
+            "lease_until": iso(lease_until),
+        },
+    }
