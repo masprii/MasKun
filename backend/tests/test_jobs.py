@@ -61,5 +61,63 @@ class JobQueueApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
 
 
+    def test_worker_claim_heartbeat_and_complete(self):
+        created = self.client.post(
+            "/v1/jobs", headers=self.headers,
+            json={"group_id": "worker-group", "account_id": "api-account",
+                  "job_type": "api_task", "prompt": "Prepare a concise summary"},
+        )
+        self.assertEqual(created.status_code, 200)
+        job_id = created.json()["job_id"]
+        worker_headers = {"X-Maskun-Worker-Token": "test-worker-token"}
+
+        denied = self.client.post("/v1/worker/jobs/claim", json={"worker_id": "worker-1"})
+        self.assertEqual(denied.status_code, 401)
+
+        claimed = self.client.post(
+            "/v1/worker/jobs/claim", headers=worker_headers,
+            json={"worker_id": "worker-1"},
+        )
+        self.assertEqual(claimed.status_code, 200)
+        self.assertTrue(claimed.json()["claimed"])
+        self.assertEqual(claimed.json()["job"]["job_id"], job_id)
+
+        heartbeat = self.client.post(
+            f"/v1/worker/jobs/{job_id}/heartbeat", headers=worker_headers,
+            json={"worker_id": "worker-1"},
+        )
+        self.assertEqual(heartbeat.status_code, 200)
+
+        wrong_owner = self.client.post(
+            f"/v1/worker/jobs/{job_id}/complete", headers=worker_headers,
+            json={"worker_id": "worker-2", "result": "Not allowed"},
+        )
+        self.assertEqual(wrong_owner.status_code, 409)
+
+        completed = self.client.post(
+            f"/v1/worker/jobs/{job_id}/complete", headers=worker_headers,
+            json={"worker_id": "worker-1", "result": "Summary ready"},
+        )
+        self.assertEqual(completed.status_code, 200)
+        self.assertEqual(completed.json()["state"], "succeeded")
+        inspected = self.client.get(f"/v1/jobs/{job_id}", headers=self.headers)
+        self.assertEqual(inspected.json()["result"], "Summary ready")
+
+    def test_worker_does_not_claim_browser_session_jobs(self):
+        created = self.client.post(
+            "/v1/jobs", headers=self.headers,
+            json={"group_id": "browser-group", "job_type": "browser_session",
+                  "prompt": "Open approved interactive session"},
+        )
+        self.assertEqual(created.status_code, 200)
+        claimed = self.client.post(
+            "/v1/worker/jobs/claim",
+            headers={"X-Maskun-Worker-Token": "test-worker-token"},
+            json={"worker_id": "worker-1"},
+        )
+        self.assertEqual(claimed.status_code, 200)
+        self.assertFalse(claimed.json()["claimed"])
+
+
 if __name__ == "__main__":
     unittest.main()
