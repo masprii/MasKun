@@ -92,7 +92,11 @@ def run_actions(account_id: str, raw_actions: str) -> str:
             viewport={"width": 1280, "height": 800},
         )
         try:
-            context.route(\n                "**/*",\n                lambda route: route.continue_() if host_allowed(route.request.url) else route.abort(),\n            )\n            page = context.pages[0] if context.pages else context.new_page()
+            context.route(
+                "**/*",
+                lambda route: route.continue_() if host_allowed(route.request.url) else route.abort(),
+            )
+            page = context.pages[0] if context.pages else context.new_page()
             for index, action in enumerate(actions, start=1):
                 kind = action["type"]
                 if kind == "navigate":
