@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from playwright.sync_api import sync_playwright
 
 BACKEND_URL = os.getenv("MASKUN_WORKER_BACKEND_URL", "http://maskun-backend:8000").rstrip("/")
 WORKER_TOKEN = os.getenv("MASKUN_WORKER_TOKEN", "").strip()
