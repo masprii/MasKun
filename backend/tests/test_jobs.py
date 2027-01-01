@@ -7,6 +7,8 @@ TEMP_DATA = tempfile.TemporaryDirectory()
 os.environ["MASKUN_DATA_DIR"] = TEMP_DATA.name
 os.environ["MASKUN_API_TOKEN"] = "test-maskun-token"
 os.environ["MASKUN_WORKER_TOKEN"] = "test-worker-token"
+from cryptography.fernet import Fernet
+os.environ["MASKUN_CREDENTIAL_ENCRYPTION_KEY"] = Fernet.generate_key().decode("ascii")
 
 from fastapi.testclient import TestClient
 from app.main import app
@@ -117,6 +119,38 @@ class JobQueueApiTests(unittest.TestCase):
         )
         self.assertEqual(claimed.status_code, 200)
         self.assertFalse(claimed.json()["claimed"])
+
+
+    def test_account_credentials_are_encrypted_and_worker_only(self):
+        headers = {"Authorization": "Bearer test-maskun-token"}
+        payload = {"provider": "openai", "model": "gpt-4.1-mini", "api_key": "test-provider-secret-key"}
+        denied = self.client.put("/v1/accounts/acc-1/credentials", json=payload)
+        self.assertEqual(denied.status_code, 401)
+
+        saved = self.client.put("/v1/accounts/acc-1/credentials", headers=headers, json=payload)
+        self.assertEqual(saved.status_code, 200)
+        self.assertTrue(saved.json()["synced"])
+
+        from app.main import db
+        with db() as conn:
+            row = conn.execute("SELECT encrypted_api_key FROM account_credentials WHERE account_id=?", ("acc-1",)).fetchone()
+        self.assertNotEqual(row["encrypted_api_key"], payload["api_key"])
+        self.assertNotIn(payload["api_key"], row["encrypted_api_key"])
+
+        worker_headers = {"X-Maskun-Worker-Token": "test-worker-token"}
+        denied_worker = self.client.post("/v1/worker/accounts/credential", json={"account_id": "acc-1"})
+        self.assertEqual(denied_worker.status_code, 401)
+        fetched = self.client.post("/v1/worker/accounts/credential", headers=worker_headers,
+                                   json={"account_id": "acc-1"})
+        self.assertEqual(fetched.status_code, 200)
+        self.assertEqual(fetched.json()["api_key"], payload["api_key"])
+        self.assertEqual(fetched.json()["provider"], "openai")
+
+        deleted = self.client.delete("/v1/accounts/acc-1/credentials", headers=headers)
+        self.assertEqual(deleted.status_code, 200)
+        missing = self.client.post("/v1/worker/accounts/credential", headers=worker_headers,
+                                   json={"account_id": "acc-1"})
+        self.assertEqual(missing.status_code, 404)
 
 
 if __name__ == "__main__":
