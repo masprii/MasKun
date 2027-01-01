@@ -36,5 +36,25 @@ services:
       maskun-backend:
         condition: service_healthy
 
+  maskun-browser-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.browser
+    container_name: maskun-browser-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.browser_worker"]
+    env_file:
+      - .env
+    environment:
+      MASKUN_WORKER_BACKEND_URL: http://maskun-backend:8000
+      MASKUN_BROWSER_PROFILE_DIR: /browser-profiles
+      MASKUN_WORKER_POLL_SECONDS: 5
+    volumes:
+      - maskun-browser-profiles:/browser-profiles
+    depends_on:
+      maskun-backend:
+        condition: service_healthy
+
 volumes:
+  maskun-browser-profiles:
   maskun-data:
