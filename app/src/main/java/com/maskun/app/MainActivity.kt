@@ -182,13 +182,28 @@ private fun MasKunApp() {
                         },
                         onGoToAccounts = { page = Page.ACCOUNTS }
                     )
-                    Page.ACCOUNTS -> AccountsScreen(accountStore, accounts = accounts, onAccountsChange = { accounts = it }, onOpenBrowser = { account ->
+                    Page.ACCOUNTS -> AccountsScreen(accountStore, accounts = accounts, onAccountsChange = { nextAccounts ->
+                        accounts = nextAccounts
+                        if (mode == "VPS" && settings.backendUrl.isNotBlank() && settings.apiToken.isNotBlank()) {
+                            scope.launch {
+                                nextAccounts.filter { AiApiClient.supportsApi(it) && it.apiKey.isNotBlank() }.forEach { account ->
+                                    val synced = VpsBackendClient.syncAccountCredential(settings.backendUrl, settings.apiToken, account)
+                                    if (!synced.success) android.widget.Toast.makeText(context, synced.message, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }, onOpenBrowser = { account ->
                         val opened = browserProfileStore.open(context, account)
                         if (!opened) android.widget.Toast.makeText(context, "Maksimal 8 profil browser terpisah. Hapus profil akun yang tidak digunakan.", android.widget.Toast.LENGTH_LONG).show()
                     }, onResetBrowser = { accountId ->
                         browserProfileStore.markForLogout(accountId)
                         android.widget.Toast.makeText(context, "Sesi browser akan dihapus saat akun dibuka kembali.", android.widget.Toast.LENGTH_LONG).show()
-                    }, onDeleteAccount = { accountId -> browserProfileStore.release(accountId) })
+                    }, onDeleteAccount = { accountId ->
+                        browserProfileStore.release(accountId)
+                        if (mode == "VPS" && settings.backendUrl.isNotBlank() && settings.apiToken.isNotBlank()) {
+                            scope.launch { VpsBackendClient.deleteAccountCredential(settings.backendUrl, settings.apiToken, accountId) }
+                        }
+                    })
                     Page.GROUPS -> GroupsScreen(
                         groupStore, accounts, groups, skills,
                         onGroupsChange = { groups = it },
