@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -83,6 +85,7 @@ fun GroupsScreen(
     var runningTaskId by remember { mutableStateOf<String?>(null) }
     var consolidating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val latestGroups by rememberUpdatedState(groups)
 
     fun save(next: List<WorkGroup>) {
         onGroupsChange(next)
@@ -287,39 +290,48 @@ fun GroupsScreen(
                         save(groups.map { if (it.id == selected.id) withUser else it })
                         chatText = ""
                         if (selected.discussionEnabled) {
-                            val manager = managerAccount
-                            if (manager != null && AiExecutionRouter.route(manager) == AiExecutionRoute.BROWSER_ASSISTED) {
-                                val prompt = "Anda adalah Manager AI dalam grup ${selected.name}. Tujuan: ${selected.goal}. Jawab pesan pengguna sebagai anggota tim. Jika perlu, arahkan pembagian tugas kepada anggota. Pesan pengguna: " + userText
+                            val eligibleMembers = selected.members.mapNotNull { member ->
+                                accounts.firstOrNull { it.id == member.accountId && it.enabled &&
+                                    AiExecutionRouter.route(it) == AiExecutionRoute.API }?.let { account -> member to account }
+                            }.distinctBy { it.second.id }
+                            if (eligibleMembers.isEmpty()) {
                                 val notice = withUser.copy(messages = withUser.messages + GroupMessage(
-                                    senderId = manager.id, senderName = manager.label,
-                                    text = "Mode browser-assisted: buka percakapan ${manager.provider}, lalu salin pesan/prompt berikut. Balasan perlu ditempel kembali ke grup secara manual.\n\nPROMPT:\n" + prompt,
-                                    kind = "task"))
-                                save(groups.map { if (it.id == selected.id) notice else it })
-                                onOpenBrowser(manager)
-                            } else if (manager != null && AiExecutionRouter.route(manager) == AiExecutionRoute.API) {
-                                scope.launch {
-                                    try {
-                                        val prompt = "Anda adalah Manager AI dalam grup ${selected.name}. Tujuan: ${selected.goal}. Jawab pesan pengguna sebagai anggota tim. Jika perlu, arahkan pembagian tugas kepada anggota. Pesan pengguna: " + userText
-                                        val answer = if (mode == "VPS") {
-                                            executeVpsJob(backendUrl, apiToken, selected.id, manager.id, prompt)
-                                        } else {
-                                            withContext(Dispatchers.IO) { AiApiClient.generate(manager, prompt) }
-                                        }
-                                        val latest = groups.firstOrNull { it.id == selected.id } ?: withUser
-                                        val replied = latest.copy(messages = latest.messages + GroupMessage(
-                                            senderId = manager.id, senderName = manager.label, text = answer, kind = "chat"))
-                                        save(groups.map { if (it.id == selected.id) replied else it })
-                                    } catch (e: Exception) {
-                                        val latest = groups.firstOrNull { it.id == selected.id } ?: withUser
-                                        val notice = latest.copy(messages = latest.messages + GroupMessage(
-                                            senderName = "MasKun", text = "Diskusi AI belum berhasil: ${e.message ?: "periksa koneksi dan API key"}.", kind = "system"))
-                                        save(groups.map { if (it.id == selected.id) notice else it })
-                                    }
-                                }
+                                    senderName = "MasKun",
+                                    text = "Pesan tersimpan. Belum ada anggota dengan API resmi aktif untuk membalas otomatis. Akun browser tetap bisa dibuka secara manual.",
+                                    kind = "system"))
+                                save(latestGroups.map { if (it.id == selected.id) notice else it })
                             } else {
-                                val notice = withUser.copy(messages = withUser.messages + GroupMessage(
-                                    senderName = "MasKun", text = "Diskusi AI aktif, tetapi Manager membutuhkan akun dari provider API yang didukung (Claude, OpenAI, Gemini, atau DeepSeek) dengan API key resmi. Muse saat ini hanya tersedia melalui browser.", kind = "system"))
-                                save(groups.map { if (it.id == selected.id) notice else it })
+                                scope.launch {
+                                    val responses = eligibleMembers.map { (member, account) ->
+                                        async(Dispatchers.IO) {
+                                            val prompt = "Anda adalah \${member.role} dalam grup AI \${selected.name}. Tujuan grup: \${selected.goal}. " +
+                                                "Balas pesan pengguna secara langsung, berikan analisis atau tindakan yang relevan dengan peran Anda. " +
+                                                "Jangan mengaku sebagai anggota lain. Pesan pengguna: \$userText"
+                                            runCatching {
+                                                val answer = if (mode == "VPS") {
+                                                    executeVpsJob(backendUrl, apiToken, selected.id, account.id, prompt)
+                                                } else {
+                                                    AiApiClient.generate(account, prompt)
+                                                }
+                                                account to answer
+                                            }.fold(
+                                                onSuccess = { it },
+                                                onFailure = { account to "Gagal merespons: \${it.message ?: "periksa koneksi, API key, dan kuota"}" }
+                                            )
+                                        }
+                                    }.awaitAll()
+                                    val latest = latestGroups.firstOrNull { it.id == selected.id } ?: withUser
+                                    val appended = responses.fold(latest.messages) { messages, (account, answer) ->
+                                        messages + GroupMessage(
+                                            senderId = account.id,
+                                            senderName = account.label,
+                                            text = answer,
+                                            kind = if (answer.startsWith("Gagal merespons:")) "system" else "chat"
+                                        )
+                                    }
+                                    val updated = latest.copy(messages = appended)
+                                    save(latestGroups.map { if (it.id == selected.id) updated else it })
+                                }
                             }
                         }
                     }
