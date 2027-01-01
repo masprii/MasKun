@@ -8,7 +8,9 @@ This is the first VPS backend foundation. It provides authenticated status and a
 - SQLite database persisted in a Docker volume.
 - Configurable daily usage cap (default: 8 hours / 28,800 seconds).
 - Start/stop usage sessions and remaining-time reporting.
-- Persistent authenticated job queue with create, list, inspect, and cancel endpoints.\n- Separate worker-token authentication with atomic API-job claiming, lease heartbeat, ownership checks, and completion callbacks.\n- Expired API-job leases can be reclaimed after a worker crash; browser-session jobs are not claimable by the API worker.
+- Persistent authenticated job queue with create, list, inspect, and cancel endpoints.\n- Separate worker-token authentication with atomic API-job claiming, lease heartbeat, ownership checks, and completion callbacks.
+- Optional API worker container for official OpenAI, Anthropic Claude, Google Gemini, and DeepSeek APIs; credentials are read from VPS environment configuration, never from job payloads.
+- Worker adapter tests for all four supported API providers.\n- Expired API-job leases can be reclaimed after a worker crash; browser-session jobs are not claimable by the API worker.
 - Job records survive container restarts through the existing SQLite volume.
 - Asia/Jakarta as the default accounting timezone.
 
