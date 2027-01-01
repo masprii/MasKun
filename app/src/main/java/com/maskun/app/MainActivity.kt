@@ -192,6 +192,9 @@ private fun MasKunApp() {
                     Page.GROUPS -> GroupsScreen(
                         groupStore, accounts, groups, skills,
                         onGroupsChange = { groups = it },
+                        mode = mode,
+                        backendUrl = settings.backendUrl,
+                        apiToken = settings.apiToken,
                         onOpenBrowser = { account ->
                             val opened = browserProfileStore.open(context, account)
                             if (!opened) android.widget.Toast.makeText(
