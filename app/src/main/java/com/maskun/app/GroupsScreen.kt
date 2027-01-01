@@ -304,9 +304,9 @@ fun GroupsScreen(
                                 scope.launch {
                                     val responses = eligibleMembers.map { (member, account) ->
                                         async(Dispatchers.IO) {
-                                            val prompt = "Anda adalah \${member.role} dalam grup AI \${selected.name}. Tujuan grup: \${selected.goal}. " +
+                                            val prompt = "Anda adalah ${member.role} dalam grup AI ${selected.name}. Tujuan grup: ${selected.goal}. " +
                                                 "Balas pesan pengguna secara langsung, berikan analisis atau tindakan yang relevan dengan peran Anda. " +
-                                                "Jangan mengaku sebagai anggota lain. Pesan pengguna: \$userText"
+                                                "Jangan mengaku sebagai anggota lain. Pesan pengguna: $userText"
                                             runCatching {
                                                 val answer = if (mode == "VPS") {
                                                     executeVpsJob(backendUrl, apiToken, selected.id, account.id, prompt)
@@ -316,7 +316,7 @@ fun GroupsScreen(
                                                 account to answer
                                             }.fold(
                                                 onSuccess = { it },
-                                                onFailure = { account to "Gagal merespons: \${it.message ?: "periksa koneksi, API key, dan kuota"}" }
+                                                onFailure = { account to "Gagal merespons: ${it.message ?: "periksa koneksi, API key, dan kuota"}" }
                                             )
                                         }
                                     }.awaitAll()
