@@ -15,7 +15,7 @@ class BrowserWorkerPolicyTests(unittest.TestCase):
 
     def test_empty_allowlist_blocks_browser_actions(self):
         browser_worker.ALLOWED_HOSTS = set()
-        with self.assertRaisesRegex(RuntimeError, "ALLOWLIST"):
+        with self.assertRaisesRegex(RuntimeError, "MASKUN_BROWSER_ALLOWED_HOSTS"):
             browser_worker.run_actions("account-1", '[{"type":"navigate","url":"https://muse.ai"}]')
 
     def test_action_list_rejects_invalid_json_and_unknown_action(self):
