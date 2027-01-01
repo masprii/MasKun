@@ -16,6 +16,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
@@ -84,6 +88,7 @@ fun GroupsScreen(
     var chatText by remember { mutableStateOf("") }
     var runningTaskId by remember { mutableStateOf<String?>(null) }
     var consolidating by remember { mutableStateOf(false) }
+    var runningBatch by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val latestGroups by rememberUpdatedState(groups)
 
@@ -135,6 +140,84 @@ fun GroupsScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Tugas proyek", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { taskTitle = ""; taskDescription = ""; taskAssignee = if (selected.autoAssign) "auto" else (selected.members.firstOrNull()?.accountId ?: "auto"); taskSkillId = ""; showTask = true }) { Text("Tambah tugas", color = GroupPurple) }
+            }
+            val batchCandidates = selected.members.mapNotNull { member ->
+                accounts.firstOrNull { it.id == member.accountId && it.enabled &&
+                    AiExecutionRouter.route(it) == AiExecutionRoute.API }
+            }.distinctBy { it.id }
+            val pendingBatchTasks = selected.tasks.filter { it.status == "Menunggu" || it.status == "Gagal" }
+            if (pendingBatchTasks.isNotEmpty()) {
+                TextButton(
+                    enabled = !runningBatch && batchCandidates.isNotEmpty(),
+                    onClick = {
+                        val candidates = batchCandidates
+                        val tasksToRun = pendingBatchTasks
+                        runningBatch = true
+                        val initiallyStarted = selected.copy(
+                            tasks = selected.tasks.map { task ->
+                                if (tasksToRun.any { it.id == task.id }) task.copy(status = "Berjalan") else task
+                            },
+                            messages = selected.messages + GroupMessage(
+                                senderName = "MasKun",
+                                text = "Menjalankan ${tasksToRun.size} tugas secara paralel dengan pembagian anggota otomatis.",
+                                kind = "system"
+                            )
+                        )
+                        save(groups.map { if (it.id == selected.id) initiallyStarted else it })
+                        scope.launch {
+                            val semaphore = Semaphore(if (mode == "VPS") 10 else 5)
+                            val updateMutex = Mutex()
+                            val load = candidates.associate { account ->
+                                account.id to selected.tasks.count { it.assigneeId == account.id && it.status == "Berjalan" }
+                            }.toMutableMap()
+                            val assignments = tasksToRun.map { task ->
+                                val requested = candidates.firstOrNull { it.id == task.assigneeId }
+                                val assigned = requested ?: candidates.minByOrNull { load[it.id] ?: 0 }!!
+                                load[assigned.id] = (load[assigned.id] ?: 0) + 1
+                                task to assigned
+                            }
+                            assignments.map { (task, account) ->
+                                async {
+                                    semaphore.withPermit {
+                                        val role = selected.members.firstOrNull { it.accountId == account.id }?.role ?: "Anggota"
+                                        val assignedTask = task.copy(assigneeId = account.id)
+                                        val prompt = AiExecutionRouter.buildTaskPrompt(selected, assignedTask,
+                                            skills.firstOrNull { it.id == task.skillId && it.enabled }) +
+                                            " Peran Anda dalam grup: $role. Kerjakan tugas ini secara mandiri dan berikan hasil akhir yang dapat diperiksa."
+                                        val result = runCatching {
+                                            if (mode == "VPS") executeVpsJob(backendUrl, apiToken, selected.id, account.id, prompt)
+                                            else withContext(Dispatchers.IO) { AiApiClient.generate(account, prompt) }
+                                        }
+                                        updateMutex.withLock {
+                                            val latest = latestGroups.firstOrNull { it.id == selected.id } ?: initiallyStarted
+                                            val succeeded = result.isSuccess
+                                            val answer = result.getOrElse { it.message ?: "Kesalahan eksekusi AI." }
+                                            val updated = latest.copy(
+                                                tasks = latest.tasks.map { current ->
+                                                    if (current.id == task.id) current.copy(
+                                                        assigneeId = account.id,
+                                                        status = if (succeeded) "Selesai" else "Gagal",
+                                                        result = if (succeeded) answer else ""
+                                                    ) else current
+                                                },
+                                                messages = latest.messages + GroupMessage(
+                                                    senderId = account.id,
+                                                    senderName = account.label,
+                                                    text = if (succeeded) answer else "Tugas '${task.title}' gagal: $answer",
+                                                    kind = if (succeeded) "result" else "system"
+                                                )
+                                            )
+                                            save(latestGroups.map { if (it.id == selected.id) updated else it })
+                                        }
+                                    }
+                                }
+                            }.awaitAll()
+                            runningBatch = false
+                        }
+                    }
+                ) {
+                    Text(if (runningBatch) "Menjalankan tugas..." else "Jalankan semua tugas (${pendingBatchTasks.size})", color = GroupPurple)
+                }
             }
             if (selected.tasks.any { it.result.isNotBlank() }) {
                 TextButton(
