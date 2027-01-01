@@ -300,7 +300,11 @@ fun GroupsScreen(
                                 scope.launch {
                                     try {
                                         val prompt = "Anda adalah Manager AI dalam grup ${selected.name}. Tujuan: ${selected.goal}. Jawab pesan pengguna sebagai anggota tim. Jika perlu, arahkan pembagian tugas kepada anggota. Pesan pengguna: " + userText
-                                        val answer = withContext(Dispatchers.IO) { AiApiClient.generate(manager, prompt) }
+                                        val answer = if (mode == "VPS") {
+                                            executeVpsJob(backendUrl, apiToken, selected.id, manager.id, prompt)
+                                        } else {
+                                            withContext(Dispatchers.IO) { AiApiClient.generate(manager, prompt) }
+                                        }
                                         val latest = groups.firstOrNull { it.id == selected.id } ?: withUser
                                         val replied = latest.copy(messages = latest.messages + GroupMessage(
                                             senderId = manager.id, senderName = manager.label, text = answer, kind = "chat"))
