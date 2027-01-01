@@ -52,5 +52,22 @@ class WorkerProviderAdapterTests(unittest.TestCase):
             worker.generate({"provider": "other", "api_key": "secret", "model": "model"}, "hello")
 
 
+    @patch("app.worker.urllib.request.urlopen")
+    def test_worker_fetches_account_credentials_from_backend(self, urlopen):
+        import json
+        from unittest.mock import MagicMock
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps({
+            "provider": "openai", "model": "gpt-4.1-mini", "api_key": "private-key"
+        }).encode("utf-8")
+        urlopen.return_value = response
+        account = worker.fetch_account_credentials("account-42")
+        self.assertEqual(account["provider"], "openai")
+        self.assertEqual(account["api_key"], "private-key")
+        request = urlopen.call_args.args[0]
+        self.assertTrue(request.full_url.endswith("/v1/worker/accounts/credential"))
+        self.assertEqual(request.get_header("X-maskun-worker-token"), worker.WORKER_TOKEN)
+
+
 if __name__ == "__main__":
     unittest.main()
