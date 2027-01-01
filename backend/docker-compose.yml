@@ -20,9 +20,6 @@ services:
       retries: 3
       start_period: 15s
 
-volumes:
-  maskun-data:
-
   maskun-api-worker:
     build:
       context: .
@@ -38,3 +35,6 @@ volumes:
     depends_on:
       maskun-backend:
         condition: service_healthy
+
+volumes:
+  maskun-data:
