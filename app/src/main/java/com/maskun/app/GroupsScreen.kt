@@ -212,6 +212,50 @@ fun GroupsScreen(
                                     }
                                 }
                             }.awaitAll()
+
+                            // Manager evaluates the completed work automatically after the batch.
+                            val manager = managerAccount
+                            val completedGroup = latestGroups.firstOrNull { it.id == selected.id } ?: initiallyStarted
+                            val successfulResults = completedGroup.tasks.filter { it.result.isNotBlank() }
+                            if (manager != null &&
+                                AiExecutionRouter.route(manager) == AiExecutionRoute.API &&
+                                successfulResults.isNotEmpty()
+                            ) {
+                                consolidating = true
+                                try {
+                                    val resultText = successfulResults.joinToString("\n\n") {
+                                        "Tugas: ${it.title}\nPenanggung jawab: ${accounts.firstOrNull { a -> a.id == it.assigneeId }?.label ?: "Anggota"}\nHasil:\n${it.result}"
+                                    }
+                                    val managerPrompt = "Anda adalah Manager proyek MasKun. Tujuan proyek: ${selected.goal}. " +
+                                        "Tinjau seluruh hasil anggota berikut. Periksa konsistensi, ketepatan, kekurangan, dan pertentangan. " +
+                                        "Jika ada bagian yang belum cukup didukung, nyatakan keterbatasannya. Susun satu laporan akhir terpadu " +
+                                        "dengan ringkasan, temuan utama, rekomendasi, dan daftar hal yang masih perlu ditindaklanjuti. " +
+                                        "Jangan mengarang hasil yang tidak diberikan anggota.\n\n$resultText"
+                                    val finalAnswer = if (mode == "VPS") {
+                                        executeVpsJob(backendUrl, apiToken, selected.id, manager.id, managerPrompt)
+                                    } else {
+                                        withContext(Dispatchers.IO) { AiApiClient.generate(manager, managerPrompt) }
+                                    }
+                                    val latest = latestGroups.firstOrNull { it.id == selected.id } ?: completedGroup
+                                    val consolidated = latest.copy(messages = latest.messages + GroupMessage(
+                                        senderId = manager.id,
+                                        senderName = manager.label + " • Manager",
+                                        text = finalAnswer,
+                                        kind = "final"
+                                    ))
+                                    save(latestGroups.map { if (it.id == selected.id) consolidated else it })
+                                } catch (e: Exception) {
+                                    val latest = latestGroups.firstOrNull { it.id == selected.id } ?: completedGroup
+                                    val notice = latest.copy(messages = latest.messages + GroupMessage(
+                                        senderName = "MasKun",
+                                        text = "Tugas anggota selesai, tetapi evaluasi Manager gagal: ${e.message ?: "kesalahan API"}. Gunakan tombol evaluasi untuk mencoba lagi.",
+                                        kind = "system"
+                                    ))
+                                    save(latestGroups.map { if (it.id == selected.id) notice else it })
+                                } finally {
+                                    consolidating = false
+                                }
+                            }
                             runningBatch = false
                         }
                     }
