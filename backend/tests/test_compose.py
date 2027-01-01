@@ -20,7 +20,7 @@ class ComposeConfigurationTests(unittest.TestCase):
             browser["depends_on"]["maskun-backend"]["condition"],
             "service_healthy",
         )
-        self.assertIn("maskun-browser-profiles", browser["volumes"])
+        self.assertTrue(any(volume.startswith("maskun-browser-profiles:") for volume in browser["volumes"]))
         self.assertIn("maskun-browser-profiles", config["volumes"])
         self.assertIn("maskun-data", config["volumes"])
 
