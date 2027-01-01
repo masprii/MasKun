@@ -1,38 +1,31 @@
-# MasKun VPS Backend (Milestone 2 - Foundation)
+# MasKun VPS Backend
 
-This is the first VPS backend foundation. It provides authenticated status and a persistent daily usage ledger. Remote browser automation and worker execution are intentionally not enabled yet; the queue is groundwork only.
+FastAPI control plane for MasKun Android, with a persistent job queue and separate API and browser workers.
 
 ## Included
-- FastAPI service with a public minimal health endpoint.
-- Bearer-token authentication for all control endpoints.
-- SQLite database persisted in a Docker volume.
-- Configurable daily usage cap (default: 8 hours / 28,800 seconds).
-- Start/stop usage sessions and remaining-time reporting.
-- Persistent authenticated job queue with create, list, inspect, and cancel endpoints.\n- Separate worker-token authentication with atomic API-job claiming, lease heartbeat, ownership checks, and completion callbacks.
-- Optional API worker container for official OpenAI, Anthropic Claude, Google Gemini, and DeepSeek APIs; credentials are read from VPS environment configuration, never from job payloads.
-- Worker adapter tests for all four supported API providers.\n- Expired API-job leases can be reclaimed after a worker crash; browser-session jobs are not claimable by the API worker.
-- Job records survive container restarts through the existing SQLite volume.
-- Asia/Jakarta as the default accounting timezone.
+- Authenticated backend status and daily usage ledger (default 8 hours / 28,800 seconds).
+- Persistent SQLite job queue for `api_task` and `browser_session` jobs.
+- API worker for official OpenAI, Anthropic Claude, Google Gemini, and DeepSeek APIs.
+- Isolated Playwright Chromium browser worker with persistent per-account browser profiles.
+- Browser actions are limited to an explicit HTTPS hostname allowlist and a small action schema.
+- Separate worker-token authentication, job leases, and worker-owned completion.
+- Browser automation does not bypass login, MFA, CAPTCHA, paywalls, or provider controls.
 
-## Deploy on Ubuntu VPS
+## VPS configuration
 
-Install Docker Engine and the Docker Compose plugin using the official Docker instructions for your Ubuntu release. Then:
+Keep the real `.env` only on the VPS. Never commit it or share its values in chat.
 
-```bash
-cd MasKun/backend
-cp .env.example .env
-```
+Required values:
+- `MASKUN_API_TOKEN`: private Android-to-backend token.
+- `MASKUN_WORKER_TOKEN`: separate worker-only token.
+- `MASKUN_BROWSER_ALLOWED_HOSTS`: comma-separated HTTPS host allowlist, e.g. `muse.ai,claude.ai`, only after checking each provider's automation terms.
+- `MASKUN_PROVIDER_CREDENTIALS_JSON`: optional server-side mapping for official API worker credentials.
 
-Generate a private token on the VPS and put it in `.env`:
+The browser worker stores profile data in the persistent Docker volume `maskun-browser-profiles`. Profiles are separated by a one-way hash of the MasKun account ID. Do not mount this volume publicly or include it in backups accessible to untrusted users.
 
-```bash
-openssl rand -hex 32
-nano .env
-```
+## Build and run
 
-Set `MASKUN_API_TOKEN` to the generated value. Generate a second, different value for `MASKUN_WORKER_TOKEN`. Keep `.env` private and do not commit it. The worker token must only be installed in the future worker service, never in the Android app.
-
-Start the backend:
+From the backend directory on the VPS:
 
 ```bash
 docker compose up -d --build
@@ -40,31 +33,23 @@ docker compose ps
 curl http://127.0.0.1:8000/health
 ```
 
-The service binds to localhost only. Put it behind a TLS reverse proxy (for example Caddy or Nginx) before connecting from an Android device. Do not expose port 8000 directly to the public internet.
+Put the backend behind the provider's TLS ingress or a trusted TLS reverse proxy. Do not expose the internal worker token or Docker network.
 
-## API
+## Job API
 
-Authenticated requests use:
+Android uses the MasKun API token:
+- `POST /v1/jobs` — enqueue an `api_task` or `browser_session`.
+- `GET /v1/jobs/{job_id}` — inspect status and result.
+- `POST /v1/jobs/{job_id}/cancel` — cancel a queued job.
 
-```
-Authorization: Bearer YOUR_MASKUN_API_TOKEN
-```
+Workers use `X-Maskun-Worker-Token`:
+- `POST /v1/worker/jobs/claim` — API worker claims API jobs.
+- `POST /v1/browser-worker/jobs/claim` — browser worker claims browser jobs.
+- `POST /v1/worker/jobs/{job_id}/heartbeat` — extend the worker lease.
+- `POST /v1/worker/jobs/{job_id}/complete` — return result or error.
 
-- `GET /health` — minimal liveness check (no private information).
-- `GET /v1/status` — backend, browser-worker placeholder, and usage status.
-- `GET /v1/usage` — today's usage and remaining allowance.
-- `POST /v1/usage/start` — start consuming today's allowance.
-- `POST /v1/usage/stop` — stop the current usage session.
-- `POST /v1/jobs` — enqueue an `api_task` or `browser_session` request.
-- `GET /v1/jobs` — list recent jobs; optional `state` and `limit` query parameters.
-- `GET /v1/jobs/{job_id}` — inspect one job.
-- `POST /v1/jobs/{job_id}/cancel` — cancel a job while it is still queued.\n\nWorker-only routes use `X-Maskun-Worker-Token` and are not accessible with the Android API token:\n- `POST /v1/worker/jobs/claim` — atomically claim the oldest queued `api_task` with a time-limited lease.\n- `POST /v1/worker/jobs/{job_id}/heartbeat` — extend a job lease for its owning worker.\n- `POST /v1/worker/jobs/{job_id}/complete` — submit result or error for a job owned by that worker.
+A browser job's prompt is a JSON array with 1–20 actions. Supported types: `navigate`, `click`, `fill`, `press`, and `visible_text`. Navigations require HTTPS and a hostname in `MASKUN_BROWSER_ALLOWED_HOSTS`. Use stable, provider-approved selectors. Do not use this mechanism to bypass provider restrictions or automate consumer sites where automation is prohibited.
 
-The accounting timezone is `MASKUN_TIMEZONE`. The default daily cap is 28,800 seconds. This initial ledger controls MasKun's managed usage sessions; it does not power off the VPS or measure provider-side billing. If the VPS provider enforces its own 8-hour cap, that provider limit remains authoritative.
+## Operational limits and current scope
 
-## Next milestone
-1. Connect Android groups to the authenticated persistent job queue.
-2. Add a separately authenticated worker service and remote browser worker.
-3. Add persistent, isolated browser profiles and provider-approved interactive access.
-4. Add task result synchronization to Android groups.
-5. Validate capacity against actual VPS CPU/RAM before enabling larger workloads.
+The 28,800-second usage ledger is MasKun's own session budget; it does not power off the VPS or verify provider-side runtime quotas. Browser and API workers are separate processes. The browser worker currently executes queued bounded actions and returns text results; it does not yet provide live remote desktop/video streaming or a full interactive Android browser-control screen. Capacity must be benchmarked on the actual VPS before increasing concurrent browser sessions.
