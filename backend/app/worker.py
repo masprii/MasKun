@@ -18,7 +18,7 @@ BACKEND_URL = os.getenv("MASKUN_WORKER_BACKEND_URL", "http://maskun-backend:8000
 WORKER_TOKEN = os.getenv("MASKUN_WORKER_TOKEN", "").strip()
 WORKER_ID = os.getenv("MASKUN_WORKER_ID", f"worker-{uuid.uuid4().hex[:10]}")
 POLL_SECONDS = max(2, min(60, int(os.getenv("MASKUN_WORKER_POLL_SECONDS", "5"))))
-PROVIDER_ACCOUNTS: dict[str, dict[str, str]] = json.loads(os.getenv("MASKUN_PROVIDER_CREDENTIALS_JSON", "{}"))
+
 
 
 def _request(url: str, payload: dict[str, Any], headers: dict[str, str] | None = None) -> dict[str, Any]:
@@ -33,6 +33,23 @@ def _request(url: str, payload: dict[str, Any], headers: dict[str, str] | None =
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:1500]
         raise RuntimeError(f"HTTP {exc.code}: {detail}") from exc
+
+
+def fetch_account_credentials(account_id: str) -> dict[str, str]:
+    if not account_id.strip():
+        raise RuntimeError("Job tidak memiliki account_id.")
+    request = urllib.request.Request(
+        f"{BACKEND_URL}/v1/worker/accounts/credential",
+        data=json.dumps({"account_id": account_id}).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json", "X-Maskun-Worker-Token": WORKER_TOKEN},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:500]
+        raise RuntimeError(f"Kredensial akun tidak tersedia (HTTP {exc.code}): {detail}") from exc
 
 
 def generate(account: dict[str, str], prompt: str) -> str:
@@ -83,9 +100,7 @@ def process_one() -> bool:
     job = claimed["job"]
     job_id = str(job["job_id"])
     try:
-        account = PROVIDER_ACCOUNTS.get(str(job.get("account_id", "")))
-        if not account:
-            raise RuntimeError("Kredensial API untuk account_id ini belum dikonfigurasi di VPS.")
+        account = fetch_account_credentials(str(job.get("account_id", "")))
         if account.get("provider", "").lower() not in {"openai", "claude", "gemini", "deepseek"}:
             raise RuntimeError("Provider ini belum didukung oleh worker API.")
         result = generate(account, str(job["prompt"]))
