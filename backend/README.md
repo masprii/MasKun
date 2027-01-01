@@ -19,7 +19,9 @@ Required values:
 - `MASKUN_API_TOKEN`: private Android-to-backend token.
 - `MASKUN_WORKER_TOKEN`: separate worker-only token.
 - `MASKUN_BROWSER_ALLOWED_HOSTS`: comma-separated HTTPS host allowlist, e.g. `muse.ai,claude.ai`, only after checking each provider's automation terms.
-- `MASKUN_PROVIDER_CREDENTIALS_JSON`: optional server-side mapping for official API worker credentials.
+- `MASKUN_CREDENTIAL_ENCRYPTION_KEY`: Fernet key used to encrypt API keys at rest in SQLite. Generate once with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and retain it securely. Do not rotate or lose it without re-encrypting stored credentials.
+
+Android can register or update a provider API credential through `PUT /v1/accounts/{account_id}/credentials` and remove it through `DELETE /v1/accounts/{account_id}/credentials`. API keys are encrypted before they enter SQLite. The API worker retrieves the decrypted key over the private Docker network using the separate worker token; job records never contain API keys.
 
 The browser worker stores profile data in the persistent Docker volume `maskun-browser-profiles`. Profiles are separated by a one-way hash of the MasKun account ID. Do not mount this volume publicly or include it in backups accessible to untrusted users.
 
