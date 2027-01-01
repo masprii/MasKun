@@ -104,6 +104,43 @@ object VpsBackendClient {
             VpsUsageResult(false, "Gagal menghentikan sesi: ${e.message ?: "periksa koneksi"}.")
         }
     }
+    suspend fun syncAccountCredential(baseUrl: String, apiToken: String, account: AiAccount): VpsJobCreateResult =
+        withContext(Dispatchers.IO) {
+            if (!AiApiClient.supportsApi(account) || account.apiKey.isBlank()) {
+                return@withContext VpsJobCreateResult(false, message = "Akun ini tidak memiliki kredensial API untuk disinkronkan.")
+            }
+            try {
+                val provider = when (account.provider) {
+                    "OpenAI" -> "openai"
+                    "Claude" -> "claude"
+                    "Gemini" -> "gemini"
+                    "DeepSeek" -> "deepseek"
+                    else -> return@withContext VpsJobCreateResult(false, message = "Provider tidak didukung.")
+                }
+                val model = account.modelName.trim().ifBlank { AiApiClient.defaultModel(account.provider) }
+                val body = JSONObject().put("provider", provider).put("model", model)
+                    .put("api_key", account.apiKey).toString()
+                val (code, response) = request(baseUrl, apiToken,
+                    "/v1/accounts/${account.id}/credentials", "PUT", body)
+                val json = runCatching { JSONObject(response) }.getOrNull()
+                if (code !in 200..299) return@withContext VpsJobCreateResult(false,
+                    message = json?.optString("detail") ?: "Gagal sinkron kredensial (HTTP $code).")
+                VpsJobCreateResult(true, account.id, "Kredensial akun tersinkron aman ke VPS.")
+            } catch (e: Exception) {
+                VpsJobCreateResult(false, message = "Gagal sinkron akun: ${e.message ?: "periksa koneksi"}")
+            }
+        }
+
+    suspend fun deleteAccountCredential(baseUrl: String, apiToken: String, accountId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val (code, _) = request(baseUrl, apiToken,
+                    "/v1/accounts/$accountId/credentials", "DELETE")
+                code in 200..299
+            }.getOrDefault(false)
+        }
+
+
     suspend fun createJob(baseUrl: String, apiToken: String, groupId: String, accountId: String, prompt: String): VpsJobCreateResult =
         withContext(Dispatchers.IO) {
             try {
