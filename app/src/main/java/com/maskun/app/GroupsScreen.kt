@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,30 @@ private val GroupPurple = Color(0xFF9B7BFF)
 private val GroupSurface = Color(0xFF1B1B2A)
 private val GroupMuted = Color(0xFFAAA8BD)
 
+
+private suspend fun executeVpsJob(
+    baseUrl: String,
+    apiToken: String,
+    groupId: String,
+    accountId: String,
+    prompt: String
+): String {
+    val created = VpsBackendClient.createJob(baseUrl, apiToken, groupId, accountId, prompt)
+    check(created.success && created.jobId.isNotBlank()) { created.message.ifBlank { "Gagal membuat tugas VPS." } }
+    repeat(600) {
+        val job = VpsBackendClient.getJob(baseUrl, apiToken, created.jobId)
+        if (job != null) {
+            when (job.state) {
+                "succeeded" -> return job.result
+                "failed" -> error(job.error.ifBlank { "Worker VPS gagal menjalankan tugas." })
+                "cancelled" -> error("Tugas VPS dibatalkan.")
+            }
+        }
+        delay(3000)
+    }
+    error("Waktu tunggu tugas VPS habis. Tugas mungkin masih berjalan; periksa antrean VPS.")
+}
+
 @Composable
 fun GroupsScreen(
     store: GroupStore,
@@ -34,7 +59,10 @@ fun GroupsScreen(
     groups: List<WorkGroup>,
     skills: List<WorkSkill>,
     onGroupsChange: (List<WorkGroup>) -> Unit,
-    onOpenBrowser: (AiAccount) -> Unit
+    onOpenBrowser: (AiAccount) -> Unit,
+    mode: String = "Lokal",
+    backendUrl: String = "",
+    apiToken: String = ""
 ) {
     var selectedId by remember { mutableStateOf<String?>(null) }
     var showCreate by remember { mutableStateOf(false) }
@@ -126,7 +154,11 @@ fun GroupsScreen(
                                 consolidating = true
                                 scope.launch {
                                     try {
-                                        val answer = withContext(Dispatchers.IO) { AiApiClient.generate(manager, prompt) }
+                                        val answer = if (mode == "VPS") {
+                                            executeVpsJob(backendUrl, apiToken, selected.id, manager.id, prompt)
+                                        } else {
+                                            withContext(Dispatchers.IO) { AiApiClient.generate(manager, prompt) }
+                                        }
                                         val latest = groups.firstOrNull { it.id == selected.id } ?: selected
                                         val updated = latest.copy(messages = latest.messages + GroupMessage(
                                             senderId = manager.id, senderName = manager.label + " • Manager", text = answer, kind = "final"))
@@ -191,7 +223,11 @@ fun GroupsScreen(
                                                     try {
                                                         val skill = skills.firstOrNull { it.id == task.skillId && it.enabled }
                                                         val prompt = AiExecutionRouter.buildTaskPrompt(selected, task, skill)
-                                                        val answer = withContext(Dispatchers.IO) { AiApiClient.generate(member, prompt) }
+                                                        val answer = if (mode == "VPS") {
+                                            executeVpsJob(backendUrl, apiToken, selected.id, member.id, prompt)
+                                        } else {
+                                            withContext(Dispatchers.IO) { AiApiClient.generate(member, prompt) }
+                                        }
                                                         val latest = groups.firstOrNull { it.id == selected.id } ?: started
                                                         val done = latest.copy(tasks = latest.tasks.map { if (it.id == task.id) it.copy(status = "Selesai", result = answer) else it },
                                                             messages = latest.messages + GroupMessage(senderId = member.id, senderName = member.label,
