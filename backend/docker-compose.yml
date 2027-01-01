@@ -22,3 +22,19 @@ services:
 
 volumes:
   maskun-data:
+
+  maskun-api-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: maskun-api-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    env_file:
+      - .env
+    environment:
+      MASKUN_WORKER_BACKEND_URL: http://maskun-backend:8000
+      MASKUN_WORKER_POLL_SECONDS: 5
+    depends_on:
+      maskun-backend:
+        condition: service_healthy
