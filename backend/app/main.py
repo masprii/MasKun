@@ -92,6 +92,15 @@ def initialize_database() -> None:
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_state_created ON jobs(state, created_at)")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS account_credentials (
+                account_id TEXT PRIMARY KEY,
+                provider TEXT NOT NULL,
+                model TEXT NOT NULL,
+                encrypted_api_key TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
 
 
 @app.on_event("startup")
@@ -177,6 +186,27 @@ def close_expired_session(conn: sqlite3.Connection, now: datetime) -> None:
 
 class UsageStart(BaseModel):
     client_label: str = Field(default="MasKun Android", max_length=80)
+
+
+class AccountCredentialUpsert(BaseModel):
+    provider: Literal["openai", "claude", "gemini", "deepseek"]
+    model: str = Field(min_length=1, max_length=160)
+    api_key: str = Field(min_length=8, max_length=4096)
+
+
+class WorkerCredentialLookup(BaseModel):
+    account_id: str = Field(min_length=1, max_length=120)
+
+
+def credential_cipher():
+    from cryptography.fernet import Fernet
+    key = os.getenv("MASKUN_CREDENTIAL_ENCRYPTION_KEY", "").strip()
+    if not key:
+        raise HTTPException(status_code=503, detail="Credential encryption is not configured on VPS.")
+    try:
+        return Fernet(key.encode("ascii"))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=503, detail="Credential encryption key is invalid.")
 
 
 class JobCreate(BaseModel):
@@ -370,6 +400,48 @@ class WorkerCompletion(WorkerIdentity):
     result: str = Field(default="", max_length=100000)
     error: str = Field(default="", max_length=4000)
 
+
+
+@app.put("/v1/accounts/{account_id}/credentials", dependencies=[Depends(require_token)])
+def upsert_account_credentials(account_id: str, body: AccountCredentialUpsert) -> dict:
+    if not account_id.strip() or len(account_id) > 120:
+        raise HTTPException(status_code=400, detail="Invalid account ID")
+    encrypted = credential_cipher().encrypt(body.api_key.encode("utf-8")).decode("ascii")
+    now = iso(now_local())
+    with db() as conn:
+        conn.execute(
+            """INSERT INTO account_credentials(account_id, provider, model, encrypted_api_key, updated_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(account_id) DO UPDATE SET provider=excluded.provider,
+               model=excluded.model, encrypted_api_key=excluded.encrypted_api_key,
+               updated_at=excluded.updated_at""",
+            (account_id, body.provider, body.model, encrypted, now),
+        )
+    return {"account_id": account_id, "provider": body.provider, "model": body.model, "synced": True}
+
+
+@app.delete("/v1/accounts/{account_id}/credentials", dependencies=[Depends(require_token)])
+def delete_account_credentials(account_id: str) -> dict:
+    with db() as conn:
+        conn.execute("DELETE FROM account_credentials WHERE account_id=?", (account_id,))
+    return {"account_id": account_id, "deleted": True}
+
+
+@app.post("/v1/worker/accounts/credential", dependencies=[Depends(require_worker_token)])
+def worker_account_credential(body: WorkerCredentialLookup) -> dict:
+    cipher = credential_cipher()
+    with db() as conn:
+        row = conn.execute(
+            "SELECT provider, model, encrypted_api_key FROM account_credentials WHERE account_id=?",
+            (body.account_id,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Account API credential is not configured.")
+    try:
+        api_key = cipher.decrypt(row["encrypted_api_key"].encode("ascii")).decode("utf-8")
+    except Exception:
+        raise HTTPException(status_code=500, detail="Stored account credential could not be decrypted.")
+    return {"provider": row["provider"], "model": row["model"], "api_key": api_key}
 
 @app.post("/v1/worker/jobs/claim", dependencies=[Depends(require_worker_token)])
 def claim_worker_job(body: WorkerIdentity) -> dict:
