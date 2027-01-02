@@ -417,19 +417,35 @@ fun GroupsScreen(
                         save(groups.map { if (it.id == selected.id) withUser else it })
                         chatText = ""
                         if (selected.discussionEnabled) {
-                            val eligibleMembers = selected.members.mapNotNull { member ->
+                            val apiMembers = selected.members.mapNotNull { member ->
                                 accounts.firstOrNull { it.id == member.accountId && it.enabled &&
                                     AiExecutionRouter.route(it) == AiExecutionRoute.API }?.let { account -> member to account }
                             }.distinctBy { it.second.id }
-                            if (eligibleMembers.isEmpty()) {
-                                val notice = withUser.copy(messages = withUser.messages + GroupMessage(
-                                    senderName = "MasKun",
-                                    text = "Pesan tersimpan. Belum ada anggota dengan API resmi aktif untuk membalas otomatis. Akun browser tetap bisa dibuka secara manual.",
-                                    kind = "system"))
-                                save(latestGroups.map { if (it.id == selected.id) notice else it })
-                            } else {
+                            val browserMembers = selected.members.mapNotNull { member ->
+                                accounts.firstOrNull { it.id == member.accountId && it.enabled &&
+                                    AiExecutionRouter.route(it) == AiExecutionRoute.BROWSER_ASSISTED }?.let { account -> member to account }
+                            }.distinctBy { it.second.id }
+
+                            // Browser-first path: prepare a role-specific prompt and open the user's
+                            // isolated browser profile. The user remains in control of provider interaction.
+                            val browserPrompts = browserMembers.map { (member, account) ->
+                                val prompt = "Anda adalah ${member.role} dalam grup AI ${selected.name}. Tujuan grup: ${selected.goal}. " +
+                                    "Balas pesan pengguna secara langsung sesuai peran Anda. Jangan mengaku sebagai anggota lain. Pesan pengguna: $userText"
+                                GroupMessage(
+                                    senderId = account.id,
+                                    senderName = account.label + " • Siap dijalankan di browser",
+                                    text = "Salin prompt berikut ke percakapan ${account.provider}, lalu tempel jawaban AI kembali ke grup.\n\nPROMPT:\n" + prompt,
+                                    kind = "system"
+                                )
+                            }
+                            if (browserPrompts.isNotEmpty()) {
+                                val latest = latestGroups.firstOrNull { it.id == selected.id } ?: withUser
+                                save(latestGroups.map { if (it.id == selected.id) latest.copy(messages = latest.messages + browserPrompts) else it })
+                                browserMembers.forEach { (_, account) -> onOpenBrowser(account) }
+                            }
+                            if (apiMembers.isNotEmpty()) {
                                 scope.launch {
-                                    val responses = eligibleMembers.map { (member, account) ->
+                                    val responses = apiMembers.map { (member, account) ->
                                         async(Dispatchers.IO) {
                                             val prompt = "Anda adalah ${member.role} dalam grup AI ${selected.name}. Tujuan grup: ${selected.goal}. " +
                                                 "Balas pesan pengguna secara langsung, berikan analisis atau tindakan yang relevan dengan peran Anda. " +
@@ -456,9 +472,14 @@ fun GroupsScreen(
                                             kind = if (answer.startsWith("Gagal merespons:")) "system" else "chat"
                                         )
                                     }
-                                    val updated = latest.copy(messages = appended)
-                                    save(latestGroups.map { if (it.id == selected.id) updated else it })
+                                    save(latestGroups.map { if (it.id == selected.id) latest.copy(messages = appended) else it })
                                 }
+                            } else if (browserMembers.isEmpty()) {
+                                val notice = withUser.copy(messages = withUser.messages + GroupMessage(
+                                    senderName = "MasKun",
+                                    text = "Pesan tersimpan. Belum ada anggota AI aktif yang siap digunakan. Tambahkan akun browser atau API.",
+                                    kind = "system"))
+                                save(latestGroups.map { if (it.id == selected.id) notice else it })
                             }
                         }
                     }
